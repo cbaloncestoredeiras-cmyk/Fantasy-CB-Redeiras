@@ -4,6 +4,7 @@ import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {inflateSync} from 'node:zlib';
+import {runInNewContext} from 'node:vm';
 import {countdown,deadline,homeExperience,guidePage} from '../site/experience.js';
 import {writeInstallIcons} from '../scripts/install-icons.mjs';
 
@@ -41,6 +42,37 @@ test('PWA manifest and privacy-preserving offline fallback',()=>{
  assert.match(sw,/config.js/);
  assert.doesNotMatch(sw,/supabase\.co|auth\.users|game_stats/);
  assert.match(readFileSync(new URL('../site/offline.html',import.meta.url),'utf8'),/Non gardamos estes datos/);
+});
+test('service worker never intercepts navigations, avoiding Safari redirect errors',async()=>{
+ const sw=readFileSync(new URL('../site/sw.js',import.meta.url),'utf8');
+ const origin='https://fantasy-cb-redeiras.cbaloncestoredeiras.workers.dev';
+ const listeners=new Map();
+ const networkResponse={ok:false,type:'basic'};
+ let networkFetches=0;
+ runInNewContext(sw,{
+  self:{location:{origin},addEventListener:(type,handler)=>listeners.set(type,handler)},
+  URL,
+  fetch:async()=>{networkFetches++;return networkResponse;},
+ });
+ const handleFetch=listeners.get('fetch');
+ assert.equal(typeof handleFetch,'function');
+
+ let navigationIntercepted=false;
+ handleFetch({
+  request:{method:'GET',mode:'navigate',url:origin+'/'},
+  respondWith:()=>{navigationIntercepted=true;},
+ });
+ assert.equal(navigationIntercepted,false);
+ assert.equal(networkFetches,0);
+
+ let assetResponse;
+ handleFetch({
+  request:{method:'GET',mode:'no-cors',url:origin+'/app.js'},
+  respondWith:promise=>{assetResponse=promise;},
+  waitUntil:()=>{},
+ });
+ assert.equal(await assetResponse,networkResponse);
+ assert.equal(networkFetches,1);
 });
 test('install icons are PNG with correct pixel dimensions',()=>{
  const dir=mkdtempSync(join(tmpdir(),'fantasy-icon-'));
