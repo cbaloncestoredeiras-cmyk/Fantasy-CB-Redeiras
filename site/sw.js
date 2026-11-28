@@ -1,6 +1,6 @@
 // Offline access is intentionally limited to the public interface shell.
 // Never cache Supabase API responses, account state, auth tokens, or private photos.
-const CACHE='redeiras-public-shell-v1.4';
+const CACHE='redeiras-public-shell-v1.5';
 const BOOT=['/offline.html','/assets/marine-waves.svg','/assets/marine-net.svg','/assets/marine-fish.svg','/assets/fantasy-192.png','/assets/fantasy-512.png'];
 self.addEventListener('install',event=>{
  event.waitUntil(caches.open(CACHE).then(c=>c.addAll(BOOT)).then(()=>self.skipWaiting()));
@@ -13,10 +13,10 @@ self.addEventListener('fetch',event=>{
  if(req.method!=='GET')return;
  const u=new URL(req.url);
  if(u.origin!==self.location.origin)return;
- if(req.mode==='navigate'){
-  event.respondWith(fetch(req).catch(()=>caches.match('/offline.html')));
-  return;
- }
+ // WebKit can reject a redirected navigation response passed through a service
+ // worker ("Response served by service worker has redirections"). Let the
+ // browser handle document navigations and redirects directly on every device.
+ if(req.mode==='navigate')return;
  if(!/\.(?:css|js|svg|png|webp)$/.test(u.pathname)||u.pathname==='/config.js')return;
  event.respondWith(fetch(req).then(response=>{
   if(response.ok&&response.type==='basic'){
