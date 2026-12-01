@@ -21,7 +21,7 @@ Aplicación Fantasy de baloncesto para el Club Baloncesto Redeiras, diseñada en
 - Desde J5, **sábado 7 de noviembre de 2026, 20:00** (Europe/Madrid); horario de próximas jornadas editable por administración según confirmación semanal.
 - Valoración ACB/PIR + bonus por vitoria (desde X6: +1 se VAL < 5, +20 % se VAL >= 5, só se xogou) + bonus voto 3/2/1 do vestiario. Nas derrotas non hai bonus por vitoria. As xornadas xa publicadas conservan os seus resultados.
 - Votan todos los convocados, hayan jugado o no, durante las 72 horas después del final real.
-- Bróker Redeiras V3 inspirado na mecánica ACB: media acumulada de puntos Fantasy de partidos disputados; prezo teórico = **1.080.000 € + 125.000 € × media** (mínimo 450.000 €), axuste directo co máximo **±15 %** por xornada, redondeo a 5.000 €. Un xogador ausente non cambia prezo nin media. Os 18 prezos actuais, os 6 M€ de orzamento e os 3 cambios por xornada non se modifican. Regras e exemplos en `docs/BROKER_REDEIRAS_V3.md`.
+- Bróker Redeiras V4 preparado para a X9: referencia por prezo (85 %) e forma ponderada dos 3 últimos partidos (15 %); variación do 2 % por punto de diferenza, límite ±15 %, prezo mínimo 450.000 €. Conserva V3 para X5-X8 e non reescribe datos. Despregamento da web e migración deben coordinarse. [Fórmula, simulación e regras](docs/BROKER_REDEIRAS_V4.md).
 - Mercado bloqueado al inicio y hasta publicación de estadísticas y precios de la jornada anterior.
 - Un equipo por persona y temporada; acceso gratuito por invitación.
 
