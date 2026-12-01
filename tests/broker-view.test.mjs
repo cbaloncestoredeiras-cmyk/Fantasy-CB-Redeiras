@@ -41,3 +41,13 @@ test('broker explanation is stable with games counted and no extra market action
  assert.match(html,/1.080.000 € \+ 125.000 €/);
  assert.doesNotMatch(html,/data-action="toggle"|data-action="save-lineup"/);
 });
+
+test('V4 market explanation and thresholds use new price-aware model',()=>{
+ const e=brokerEstimateV4(925_000,0,true,[2.17,-1.22]);
+ const html=brokerProfileHtml(925_000,e,2);
+ assert.match(html,/Dende a X9/);
+ assert.match(html,/15 % da media ponderada/);
+ assert.match(html,/Subir un 15 %/);
+ assert.match(html,/≥ 5,62/);
+ assert.doesNotMatch(html,/1.080.000 € \+ 125.000 €/);
+});
