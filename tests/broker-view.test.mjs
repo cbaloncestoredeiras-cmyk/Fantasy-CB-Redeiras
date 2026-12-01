@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {brokerEstimate} from '../site/logic.js';
+import {brokerEstimate,brokerEstimateV4} from '../site/logic.js';
 import {brokerProfileHtml} from '../site/broker-view.js';
 test('profile has only 3 visible numeric broker thresholds and collapsed explanation',()=>{
  const estimate=brokerEstimate(2_250_000,0,true,[]);
