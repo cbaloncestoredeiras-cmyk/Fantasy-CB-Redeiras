@@ -2,7 +2,7 @@ import {brokerProfileHtml} from './broker-view.js';
 import {callupDetail} from './callups.js';
 import {guidePage,state,renderAuth,renderForbidden,securityPage,shell,home,market,marketTable,team,ranking,analytics,calendar,voting,toast,rpc,current,player,prices,h,dateText,panel,pageHeader,admin,euroShort,playerAvatar} from './pages.js';
 import {adminView,adminAction,handleStatsFile} from './admin.js';
-import {validateLineup,transferPlan,originalPlayerUsage,brokerEstimate,pts} from './logic.js';
+import {validateLineup,transferPlan,originalPlayerUsage,brokerEstimate,brokerEstimateV4,pts} from './logic.js';
 import {availabilityWarning,unavailablePlayers} from './availability.js';
 import {formSection,priceHistorySection} from './insights-view.js';
 import {playerForm} from './insights.js';
@@ -151,11 +151,13 @@ async function init(){
 function showPlayer(id){
  const p=player(id);if(!p)return;
  const cost=prices()[id];
- const finished=new Set(state.data.fixtures.filter(f=>f.status==='finalized').map(f=>f.id));
+ const finished=new Map(state.data.fixtures.filter(f=>f.status==='finalized').map(f=>[f.id,f.round_number]));
  const pastScores=state.data.stats
   .filter(s=>s.player_id===id&&finished.has(s.fixture_id)&&s.played&&s.fantasy_points!==null)
+  .sort((a,b)=>finished.get(a.fixture_id)-finished.get(b.fixture_id))
   .map(s=>Number(s.fantasy_points));
- const estimate=brokerEstimate(cost,0,true,pastScores);
+ const v4=current().pending?.round_number>=9;
+ const estimate=v4?brokerEstimateV4(cost,0,true,pastScores):brokerEstimate(cost,0,true,pastScores);
  const form=playerForm(p.id,state.data.fixtures,state.data.stats);
  const number=value=>new Intl.NumberFormat('es-ES',{maximumFractionDigits:2}).format(value);
  const el=document.createElement('div');el.className='modalcover';

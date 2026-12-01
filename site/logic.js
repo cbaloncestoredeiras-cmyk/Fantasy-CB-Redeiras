@@ -94,6 +94,69 @@ export function brokerEstimate(price,points,played=true,previousPoints=[]){
   };
 }
 
+// Redeiras V4 (from round 9): price-aware difficulty + recent form.
+// Preserve V3 brokerEstimate for historical rounds 5-8 and older previews.
+// Previous scores MUST be supplied in chronological order, games played only.
+export const BROKER_V4=Object.freeze({
+ referencePrice:1_150_000,eurosPerPoint:125_000,formWeight:0.15,
+ pctPerPoint:0.02,floor:450_000,maxChange:0.15,roundTo:5_000
+});
+const lastThreeWeighted=scores=>{
+ const recent=scores.slice(-3);if(!recent.length)return null;
+ let sum=0,weights=0;
+ recent.forEach((s,i)=>{sum+=Number(s)*(i+1);weights+=i+1;});
+ return sum/weights;
+};
+const v4Price=(price,score,played,reference)=>{
+ const {floor,maxChange,pctPerPoint,roundTo}=BROKER_V4;
+ if(!played)return price;
+ const difference=Number(score)-reference;
+ const variation=Math.max(-maxChange,Math.min(maxChange,pctPerPoint*difference));
+ const high=Math.floor(price*1.15/roundTo+1e-9)*roundTo;
+ const low=Math.ceil(price*0.85/roundTo-1e-9)*roundTo;
+ const raw=Math.round(price*(1+variation)/roundTo+1e-10)*roundTo;
+ return Math.max(floor,Math.min(high,Math.max(low,raw)));
+};
+export function brokerEstimateV4(price,score,played=true,previousPoints=[]){
+ const p=Number(price),history=(Array.isArray(previousPoints)?previousPoints:[])
+  .map(Number).filter(Number.isFinite);
+ const recentForm=lastThreeWeighted(history);
+ const b=BROKER_V4;
+ const implied=(p-b.referencePrice)/b.eurosPerPoint;
+ const reference=recentForm===null?implied:
+   (1-b.formWeight)*implied+b.formWeight*recentForm;
+ const after=v4Price(p,score,played,reference);
+ const high=Math.floor(p*1.15/b.roundTo+1e-9)*b.roundTo;
+ const low=Math.ceil(p*0.85/b.roundTo-1e-9)*b.roundTo;
+ const minimumPrice=Math.max(b.floor,Math.min(high,Math.max(low,b.floor)));
+ const priceForCents=cents=>v4Price(p,cents/100,true,reference);
+ // Binary search on achievable two-decimal Fantasy points, not on
+ // floating-point price targets; ensures the advertised thresholds work.
+ const firstScoreFor=condition=>{
+   let left=-10000,right=10000;
+   if(!condition(right))return null;
+   while(left<right){
+     const mid=Math.floor((left+right)/2);
+     if(condition(mid))right=mid;else left=mid+1;
+   }
+   return left/100;
+ };
+ const plus15=firstScoreFor(c=>priceForCents(c)>=high);
+ const firstAboveLow=firstScoreFor(c=>priceForCents(c)>low);
+ const minus15=minimumPrice===low&&firstAboveLow!==null
+    ?Math.round((firstAboveLow-.01)*100)/100:null;
+ const priorTotal=history.reduce((s,n)=>s+n,0);
+ const total=priorTotal+(played?(Number(score)||0):0);
+ const games=history.length+(played?1:0);
+ return {
+   model:'v4',before:p,after,delta:after-p,
+   average:games?total/games:null,playedGames:games,
+   recentForm,reference,target:b.referencePrice+b.eurosPerPoint*reference,
+   expected:reference,thresholdPlus15:plus15,thresholdMinus15:minus15,
+   canReachMinus15:minimumPrice===low,maxDropPercent:(minimumPrice-p)/p*100
+ };
+}
+
 export function pickUpcoming(fixtures,season){
   const sorted=[...(fixtures||[])].filter(f=>f.round_number>=season.start_round).sort((a,b)=>a.round_number-b.round_number);
   const pending=sorted.find(f=>f.status!=='finalized'&&f.status!=='cancelled');

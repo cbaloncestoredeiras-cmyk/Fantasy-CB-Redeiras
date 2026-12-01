@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {brokerEstimate} from '../site/logic.js';
+import {brokerEstimate,brokerEstimateV4} from '../site/logic.js';
 import {brokerProfileHtml} from '../site/broker-view.js';
 test('profile has only 3 visible numeric broker thresholds and collapsed explanation',()=>{
  const estimate=brokerEstimate(2_250_000,0,true,[]);
@@ -40,4 +40,14 @@ test('broker explanation is stable with games counted and no extra market action
  assert.match(html,/Partidos Fantasy puntuados: 2/);
  assert.match(html,/1.080.000 € \+ 125.000 €/);
  assert.doesNotMatch(html,/data-action="toggle"|data-action="save-lineup"/);
+});
+
+test('V4 market explanation and thresholds use new price-aware model',()=>{
+ const e=brokerEstimateV4(925_000,0,true,[2.17,-1.22]);
+ const html=brokerProfileHtml(925_000,e,2);
+ assert.match(html,/Dende a X9/);
+ assert.match(html,/15 % da media ponderada/);
+ assert.match(html,/Subir un 15 %/);
+ assert.match(html,/≥ 5,62/);
+ assert.doesNotMatch(html,/1.080.000 € \+ 125.000 €/);
 });

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
- FANTASY_BUDGET,victoryBonus,validateLineup,transferPlan,originalPlayerUsage,brokerEstimate,pickUpcoming,parseDelimited,rowsFromTable
+ FANTASY_BUDGET,victoryBonus,validateLineup,transferPlan,originalPlayerUsage,brokerEstimate,brokerEstimateV4,pickUpcoming,parseDelimited,rowsFromTable
 } from '../site/logic.js';
 
 const players={
@@ -157,4 +157,44 @@ test('win bonus: below 5 +1, from 5 +20%, never penalize negatives',()=>{
  assert.equal(victoryBonus(20,false,true),0);
  assert.equal(victoryBonus(-5,false,true),0);
  assert.equal(victoryBonus(15,true,false),0);
+});
+
+test('Broker V4: Iago may gain slightly with -1; Alvaro cannot with -12',()=>{
+ assert.equal(brokerEstimateV4(925_000,-1,true,[2.17,-1.22]).after,935_000);
+ assert.equal(brokerEstimateV4(1_590_000,-12,true,[3.25,15.32,18.17]).after,1_355_000);
+ assert.equal(brokerEstimateV4(1_200_000,-1,true,[-2,4.75,-1.89,3]).after,1_160_000);
+});
+test('Broker V4: +15% and -15% thresholds have attainable cent-precise boundaries',()=>{
+ for(const [price,prior] of [
+   [925_000,[2.17,-1.22]],[1_590_000,[3.25,15.32,18.17]],
+   [2_835_000,[10.17,17.05,13.11,15.85]],
+   [1_365_000,[7.95,11.33,5.25]],[450_000,[]],[1_550_000,[]]
+ ]){
+   const b=brokerEstimateV4(price,0,true,prior);
+   const maxUp=Math.floor(price*1.15/5_000)*5_000;
+   const maxDown=Math.ceil(price*.85/5_000)*5_000;
+   assert.equal(brokerEstimateV4(price,b.thresholdPlus15,true,prior).after,maxUp);
+   assert.ok(brokerEstimateV4(price,Number((b.thresholdPlus15-.01).toFixed(2)),true,prior).after<maxUp);
+   if(b.canReachMinus15){
+     assert.equal(brokerEstimateV4(price,b.thresholdMinus15,true,prior).after,maxDown);
+     assert.ok(brokerEstimateV4(price,Number((b.thresholdMinus15+.01).toFixed(2)),true,prior).after>maxDown);
+   }else{
+     assert.equal(b.thresholdMinus15,null);
+   }
+ }
+});
+test('Broker V4: absent players retain price and played games unchanged',()=>{
+ const b=brokerEstimateV4(1_590_000,-50,false,[3.25,15.32,18.17]);
+ assert.equal(b.after,1_590_000);
+ assert.equal(b.playedGames,3);
+ assert.equal(b.recentForm,(3.25+2*15.32+3*18.17)/6);
+});
+test('Broker V4: good streaks progressively increase price without exceeding 15%',()=>{
+ let p=925_000,prior=[2.17,-1.22];
+ for(let i=0;i<5;i++){
+   const next=brokerEstimateV4(p,7,true,prior).after;
+   assert.ok(next>=p&&next<=Math.floor(p*1.15/5_000)*5_000);
+   p=next;prior.push(7);
+ }
+ assert.equal(p,1_585_000);
 });
