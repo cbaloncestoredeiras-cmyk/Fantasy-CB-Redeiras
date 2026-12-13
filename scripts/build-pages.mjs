@@ -12,7 +12,7 @@ const manifest=JSON.parse(readFileSync(manifestPath,'utf8'));
 manifest.id=prefix;
 manifest.start_url=prefix;
 manifest.scope=prefix;
-manifest.icons=(manifest.icons||[]).map(icon=>({...icon,src:prefix+String(icon.src).replace(/^\\//,'')}));
+manifest.icons=(manifest.icons||[]).map(icon=>({...icon,src:prefix+(String(icon.src).startsWith('/')?String(icon.src).slice(1):String(icon.src))}));
 writeFileSync(manifestPath,JSON.stringify(manifest,null,2)+'\n');
 
 // GitHub Pages serves this project at a sub-path, not at the web origin root.
