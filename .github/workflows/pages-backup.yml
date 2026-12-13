@@ -1,0 +1,51 @@
+name: Backup Fantasy on GitHub Pages
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - '.github/workflows/pages-backup.yml'
+      - 'scripts/build-pages.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: backup-github-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout public app
+        uses: actions/checkout@v4
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run existing project checks
+        run: |
+          npm test
+          npm run check
+      - name: Build alternate static host
+        run: node scripts/build-pages.mjs
+      - name: Configure GitHub Pages
+        if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@v5
+      - name: Upload safe public assets only
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist
+  deploy:
+    if: github.event_name != 'pull_request'
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy backup
+        id: deployment
+        uses: actions/deploy-pages@v4
