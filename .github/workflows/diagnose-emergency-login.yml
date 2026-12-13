@@ -19,6 +19,9 @@ jobs:
           import {chromium} from 'playwright';
           const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox']});
           const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+          // Simulate explicit confirmation of rawgit.hack's anti-phishing notice,
+          // using its documented browser automation cookie. Not for end users.
+          await page.context().addCookies([{name:'__Http-phish',value:'1',domain:'raw.githack.com',path:'/',secure:true,httpOnly:true}]);
           const errors=[],responses=[];
           page.on('pageerror',e=>errors.push('PAGE ERROR '+String(e)));
           page.on('console',m=>{if(['error','warning'].includes(m.type()))errors.push('CONSOLE '+m.type()+' '+m.text());});
