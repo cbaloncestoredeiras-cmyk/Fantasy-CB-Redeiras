@@ -1,0 +1,43 @@
+name: Diagnose Fantasy public availability
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/diagnose-public-worker.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-url:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: DNS global tests
+        shell: bash
+        run: |
+          set +e
+          DOMAIN="fantasy-cb-redeiras.cbaloncestoredeiras.workers.dev"
+          echo "=== Resolver: OS ==="
+          getent ahostsv4 "$DOMAIN"
+          echo "=== DNS at Cloudflare 1.1.1.1 ==="
+          dig +time=3 +tries=1 @1.1.1.1 "$DOMAIN" A
+          echo "=== DNS at Google 8.8.8.8 ==="
+          dig +time=3 +tries=1 @8.8.8.8 "$DOMAIN" A
+          echo "=== Cloudflare DNS HTTPS ==="
+          curl -sS --connect-timeout 4 --max-time 10 -H "accept: application/dns-json" "https://cloudflare-dns.com/dns-query?name=$DOMAIN&type=A"; echo
+          echo "=== Google DNS HTTPS ==="
+          curl -sS --connect-timeout 4 --max-time 10 "https://dns.google/resolve?name=$DOMAIN&type=A"; echo
+          echo "=== Control DNS ==="
+          getent ahostsv4 example.com
+      - name: HTTP and TLS checks
+        shell: bash
+        run: |
+          set +e
+          URL="https://fantasy-cb-redeiras.cbaloncestoredeiras.workers.dev"
+          for path in / /index.html /sw.js /app.js /config.js /assets/redeiras-logo.webp /offline.html; do
+            echo "=== $URL$path ==="
+            curl --max-time 10 --connect-timeout 5 -LsS -o /tmp/fantasy-response -w 'http:%{http_code} remote:%{remote_ip} redirects:%{num_redirects} effective:%{url_effective} ssl_verify:%{ssl_verify_result}\n' -D /tmp/fantasy-headers "$URL$path" || true
+            head -c 500 /tmp/fantasy-headers || true; echo
+            if [[ "$path" == "/" ]]; then head -c 500 /tmp/fantasy-response; echo; fi
+          done
+          echo '=== Control HTTPS example.com ==='
+          curl -I --max-time 10 https://example.com || true
