@@ -67,3 +67,31 @@ jobs:
             curl -sS --max-time 10 "https://check-host.net/check-result/$CHECK_ID" > /tmp/checkresult.json
             python3 -c 'import json; d=json.load(open("/tmp/checkresult.json"));print("HTTP statuses:",[(k,v) for k,v in d.items()])' || cat /tmp/checkresult.json
           fi
+
+      - name: Compare ISP DNS vs trusted DNS at same Spanish probes
+        shell: bash
+        run: |
+          set +e
+          DOMAIN="fantasy-cb-redeiras.cbaloncestoredeiras.workers.dev"
+          for MODE in isp-dns trusted-dns trusted-http; do
+            echo "=== Mode: $MODE ==="
+            case "$MODE" in
+              isp-dns)
+                DATA='{"type":"dns","target":"fantasy-cb-redeiras.cbaloncestoredeiras.workers.dev","locations":"2rRnp5PhyTkQmKkRY00021gB4","measurementOptions":{"query":{"type":"A"}}}'
+                ;;
+              trusted-dns)
+                DATA='{"type":"dns","target":"fantasy-cb-redeiras.cbaloncestoredeiras.workers.dev","locations":"2rRnp5PhyTkQmKkRY00021gB4","measurementOptions":{"resolver":"1.1.1.1","query":{"type":"A"}}}'
+                ;;
+              trusted-http)
+                DATA='{"type":"http","target":"fantasy-cb-redeiras.cbaloncestoredeiras.workers.dev","locations":"2rRnp5PhyTkQmKkRY00021gB4","measurementOptions":{"protocol":"HTTPS","resolver":"1.1.1.1","request":{"method":"HEAD","path":"/"}}}'
+                ;;
+            esac
+            curl -sS -X POST "https://api.globalping.io/v1/measurements" -H "Content-Type: application/json" -d "$DATA" > /tmp/measure.json
+            cat /tmp/measure.json; echo
+            ID="$(python3 -c 'import json;print(json.load(open("/tmp/measure.json")).get("id",""))' 2>/dev/null)"
+            if [[ -n "$ID" ]];then
+              sleep 5
+              curl -sS "https://api.globalping.io/v1/measurements/$ID" >/tmp/results.json
+              python3 -c 'import json;d=json.load(open("/tmp/results.json"));print("status:",d.get("status"));[(print("probe:",r.get("probe",{}).get("country"),r.get("probe",{}).get("city"),r.get("probe",{}).get("asn"),"response:",json.dumps(r.get("result",{}),ensure_ascii=False)[:1000])) for r in d.get("results",[])]' || cat /tmp/results.json
+            fi
+          done
