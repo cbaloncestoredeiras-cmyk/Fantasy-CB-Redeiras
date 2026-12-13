@@ -1,0 +1,76 @@
+name: Test emergency public mirror
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/test-emergency-mirror.yml'
+      - 'site/config.js'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check HTML MIME, public files and HTTPS
+        shell: bash
+        run: |
+          set -e
+          REPO="cbaloncestoredeiras-cmyk/Fantasy-CB-Redeiras"
+          BRANCH="fix/emergency-fantasy-static-mirror-20261213"
+          for HOST in "https://raw.githack.com/$REPO/$BRANCH/site"; do
+            echo "##### TEST $HOST/index.html #####"
+            for FILE in index.html config.js app.js logic.js pages.js style.css assets/redeiras-logo.webp; do
+              curl -sS -L --connect-timeout 5 --max-time 20 -D /tmp/headers -o /tmp/body -w "RESULT %{http_code} bytes:%{size_download} redirects:%{num_redirects} final:%{url_effective}\\n" "$HOST/$FILE" || true
+              grep -iE '^(content-type|access-control-allow-origin|location|server):' /tmp/headers || true
+              [[ "$FILE" == "index.html" ]] && head -c 100 /tmp/body || true
+              echo
+            done
+          done
+      - name: Spain ISP test from independent network
+        shell: bash
+        run: |
+          set +e
+          curl -sS -X POST https://api.globalping.io/v1/measurements -H 'Content-Type: application/json' \
+            -d '{"type":"http","target":"raw.githack.com","measurementOptions":{"protocol":"HTTPS","request":{"method":"GET","path":"/cbaloncestoredeiras-cmyk/Fantasy-CB-Redeiras/fix/emergency-fantasy-static-mirror-20261213/site/index.html"}},"locations":[{"country":"ES","limit":4}]}' > /tmp/measurement.json
+          cat /tmp/measurement.json;echo
+          ID="$(python3 -c 'import json;print(json.load(open("/tmp/measurement.json")).get("id",""))' 2>/dev/null)"
+          if [[ -n "$ID" ]];then
+            sleep 7
+            curl -sS "https://api.globalping.io/v1/measurements/$ID" >/tmp/result.json
+            python3 -c 'import json;d=json.load(open("/tmp/result.json"));print("probes",len(d.get("results",[])));[(print(r.get("probe",{}).get("country"),r.get("probe",{}).get("city"),r.get("probe",{}).get("asn"),r.get("result",{}).get("statusCode"),r.get("result",{}).get("headers",{}).get("content-type"))) for r in d.get("results",[])]'
+          fi
+
+      - name: Live-browser login smoke test on alternate host
+        shell: bash
+        run: |
+          npm install --no-save playwright@1.56.1
+          node --input-type=module <<'JS'
+          import { chromium } from 'playwright';
+          const browser = await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox']});
+          const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+          const errors=[];
+          page.on('pageerror',error=>errors.push(String(error).slice(0,240)));
+          page.on('console',msg=>{if(msg.type()==='error')errors.push('console:'+msg.text().slice(0,180));});
+          const url='https://raw.githack.com/cbaloncestoredeiras-cmyk/Fantasy-CB-Redeiras/fix/emergency-fantasy-static-mirror-20261213/site/index.html';
+          const response=await page.goto(url,{waitUntil:'domcontentloaded',timeout:45000});
+          console.log('MAIN status:',response?.status(),'URL:',page.url());
+          await page.locator('#auth-email').waitFor({state:'visible',timeout:20000});
+          console.log('LOGIN form found:',await page.title());
+          console.log('Client config:',await page.evaluate(()=>({url:window.FANTASY_CONFIG?.url,hasKey:!!window.FANTASY_CONFIG?.key,supabaseSdkReady:!!window.supabase?.createClient})));
+          console.log('Page errors:',errors.slice(0,10));
+          if(errors.some(s=>s.includes('Uncaught SyntaxError')))throw Error('SyntaxError during browser load');
+          await browser.close();
+          JS
+      - name: Verify raw.githack from known Spanish ISP probe
+        shell: bash
+        run: |
+          set +e
+          curl -sS -X POST https://api.globalping.io/v1/measurements -H 'Content-Type: application/json' \
+            -d '{"type":"http","target":"raw.githack.com","measurementOptions":{"protocol":"HTTPS","request":{"method":"GET","path":"/cbaloncestoredeiras-cmyk/Fantasy-CB-Redeiras/fix/emergency-fantasy-static-mirror-20261213/site/index.html"}},"locations":"2rRnp5PhyTkQmKkRY00021gB4"}' > /tmp/measurement.json
+          cat /tmp/measurement.json;echo
+          ID="$(python3 -c 'import json;print(json.load(open("/tmp/measurement.json")).get("id",""))' 2>/dev/null)"
+          if [[ -n "$ID" ]];then
+            sleep 7
+            curl -sS "https://api.globalping.io/v1/measurements/$ID" >/tmp/result.json
+            python3 -c 'import json;d=json.load(open("/tmp/result.json"));print("probes",len(d.get("results",[])));[(print(r.get("probe",{}).get("country"),r.get("probe",{}).get("city"),r.get("probe",{}).get("asn"),r.get("result",{}).get("statusCode"),r.get("result",{}).get("headers",{}).get("content-type"))) for r in d.get("results",[])]'
+          fi
