@@ -1,0 +1,40 @@
+name: Diagnose emergency login page
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/diagnose-emergency-login.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save playwright@1.56.1
+      - name: Inspect public mirror with a real browser
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox']});
+          const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+          const errors=[],responses=[];
+          page.on('pageerror',e=>errors.push('PAGE ERROR '+String(e)));
+          page.on('console',m=>{if(['error','warning'].includes(m.type()))errors.push('CONSOLE '+m.type()+' '+m.text());});
+          page.on('requestfailed',r=>errors.push('REQUEST FAILED '+r.url()+' '+r.failure()?.errorText));
+          page.on('response',r=>{if(r.status()>=400)responses.push(r.status()+' '+r.url());});
+          const url='https://raw.githack.com/cbaloncestoredeiras-cmyk/Fantasy-CB-Redeiras/a6383489bc2530a5e28bacda8e65679fe87f94c8/site/index.html';
+          const response=await page.goto(url,{waitUntil:'domcontentloaded',timeout:45000});
+          console.log('MAIN:',response?.status(),page.url());
+          try{await page.locator('#auth-email').waitFor({state:'visible',timeout:16000});console.log('LOGIN: ready');}
+          catch(e){console.log('LOGIN: missing');}
+          console.log('TITLE:',await page.title());
+          console.log('ROOT HTML:',(await page.locator('#root').innerHTML()).slice(0,2500));
+          console.log('DOM state:',await page.evaluate(()=>({config:!!window.FANTASY_CONFIG?.key,SDK:!!window.supabase?.createClient,scripts:Array.from(document.scripts).map(s=>({src:s.src,type:s.type})),ready:document.readyState})));
+          console.log('BROWSER ERRORS:',errors.slice(0,25));
+          console.log('HTTP ERRORS:',responses.slice(0,30));
+          const ready=await page.locator('#auth-email').count();
+          await browser.close();
+          if(!ready)process.exit(1);
+          JS
