@@ -1,0 +1,51 @@
+name: Diagnose Supabase rescue web
+on:
+  pull_request:
+    paths: ['.github/workflows/diagnose-rescue-web.yml']
+permissions: {contents: read}
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save playwright@1.56.1
+      - name: Fetch and inspect HTTP content and real browser
+        shell: bash
+        run: |
+          set +e
+          BASE="https://vfxazecrdxrtoqzdhclh.supabase.co/functions/v1/fantasy-rescue/"
+          echo "=== CURL INDEX ==="
+          curl -sS -L --max-time 25 -D /tmp/headers -o /tmp/body -w "HTTP %{http_code}, redirects %{num_redirects}, bytes %{size_download}\\n" "$BASE"
+          cat /tmp/headers
+          head -c 700 /tmp/body; echo
+          echo "=== CURL KEY ASSETS ==="
+          for file in app.js config.js supabase.min.js style.css experience.js; do
+            echo "ASSET $file"
+            curl -sS -L --max-time 20 -D /tmp/asset-headers -o /tmp/asset-body -w "HTTP %{http_code}, bytes %{size_download}\\n" "$BASE$file"
+            grep -iE '^(content-type|content-length|x-fantasy-recovery-host):' /tmp/asset-headers
+          done
+          echo "=== BROWSER ==="
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox']});
+          const page=await browser.newPage({viewport:{width:393,height:852}});
+          const errors=[],bad=[];
+          page.on('pageerror',e=>errors.push('PAGE '+String(e)));
+          page.on('console',m=>{if(m.type()==='error')errors.push('CONSOLE '+m.text());});
+          page.on('requestfailed',r=>errors.push('REQUEST '+r.url()+' '+r.failure()?.errorText));
+          page.on('response',r=>{if(r.status()>=400)bad.push(r.status()+' '+r.url());});
+          let res;
+          try{res=await page.goto('https://vfxazecrdxrtoqzdhclh.supabase.co/functions/v1/fantasy-rescue/',{waitUntil:'domcontentloaded',timeout:45000});}
+          catch(e){console.log('NAV FAIL',String(e));}
+          console.log('MAIN response',res?.status(),res?.headers()['content-type']);
+          console.log('PAGE TITLE',await page.title());
+          console.log('DOM',await page.locator('body').innerText({timeout:3000}).then(s=>s.slice(0,800)).catch(e=>String(e)));
+          console.log('CONFIG',await page.evaluate(()=>({config:!!window.FANTASY_CONFIG?.key,SDK:!!window.supabase?.createClient})));
+          console.log('ERRORS',errors.slice(0,18));
+          console.log('BAD HTTP',bad.slice(0,18));
+          const login=await page.locator('#auth-email').isVisible().catch(()=>false);
+          console.log('LOGIN VISIBLE',login);
+          await browser.close();
+          if(!login)process.exit(1);
+          JS
