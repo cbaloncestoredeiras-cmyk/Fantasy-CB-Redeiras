@@ -41,3 +41,29 @@ jobs:
           done
           echo '=== Control HTTPS example.com ==='
           curl -I --max-time 10 https://example.com || true
+
+      - name: Multi-location HTTP diagnostics from Spain Portugal Germany
+        shell: bash
+        run: |
+          set +e
+          TARGET="https://fantasy-cb-redeiras.cbaloncestoredeiras.workers.dev/"
+          echo "=== Globalping real probes: ES x3, PT x1, DE x1 ==="
+          curl -sS -X POST https://api.globalping.io/v1/measurements \
+            -H 'Content-Type: application/json' \
+            -d '{"type":"http","target":"https://fantasy-cb-redeiras.cbaloncestoredeiras.workers.dev/","locations":[{"country":"ES","limit":3},{"country":"PT","limit":1},{"country":"DE","limit":1}]}' > /tmp/gp.json
+          cat /tmp/gp.json; echo
+          MEASUREMENT_ID="$(python3 -c 'import json;print(json.load(open("/tmp/gp.json")).get("id",""))' 2>/dev/null)"
+          if [[ -n "$MEASUREMENT_ID" ]]; then
+            sleep 7
+            curl -sS "https://api.globalping.io/v1/measurements/$MEASUREMENT_ID" > /tmp/gp-result.json
+            python3 -c 'import json; d=json.load(open("/tmp/gp-result.json"));print("status:",d.get("status"));[(print("probe:",r.get("probe",{}).get("country"),r.get("probe",{}).get("city"),r.get("probe",{}).get("asn"),"result:",json.dumps(r.get("result",{}),ensure_ascii=False)[:1400])) for r in d.get("results",[])]' || cat /tmp/gp-result.json
+          fi
+          echo "=== Check-host HTTP: Global nodes ==="
+          curl -sS -H 'Accept: application/json' --max-time 10 "https://check-host.net/check-http?host=$TARGET&max_nodes=20" > /tmp/checkhost.json
+          python3 -c 'import json;d=json.load(open("/tmp/checkhost.json")); print("report:",d.get("permanent_link")); print("nodes:",[(k,v[:3]) for k,v in d.get("nodes",{}).items()])'
+          CHECK_ID="$(python3 -c 'import json;print(json.load(open("/tmp/checkhost.json")).get("request_id",""))' 2>/dev/null)"
+          if [[ -n "$CHECK_ID" ]]; then
+            sleep 7
+            curl -sS --max-time 10 "https://check-host.net/check-result/$CHECK_ID" > /tmp/checkresult.json
+            python3 -c 'import json; d=json.load(open("/tmp/checkresult.json"));print("HTTP statuses:",[(k,v) for k,v in d.items()])' || cat /tmp/checkresult.json
+          fi
