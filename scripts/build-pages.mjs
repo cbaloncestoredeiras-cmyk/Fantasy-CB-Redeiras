@@ -4,6 +4,7 @@
 import './build.mjs';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
+import {execFileSync} from 'node:child_process';
 
 const dist=resolve(import.meta.dirname,'../dist');
 const prefix='/Fantasy-CB-Redeiras/';
@@ -31,6 +32,22 @@ const capability="return typeof navigator!=='undefined'&&'serviceWorker' in navi
 if(!push.includes(capability))throw Error('Push feature detection changed; review backup deployment first');
 push=push.replace(capability,"return false && typeof navigator!=='undefined'&&'serviceWorker' in navigator&&");
 writeFileSync(pushPath,push);
+
+// Serve the Supabase browser SDK locally from the backup host.
+// Otherwise a Spanish ISP blocking a CDN could break both routes.
+const sdkFile=resolve(dist,'supabase.min.js');
+execFileSync('curl',[
+ '--fail','--silent','--show-error','--location','--retry','2','--max-time','40',
+ 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js',
+ '--output',sdkFile
+],{stdio:'inherit'});
+if(readFileSync(sdkFile).length<50000)throw Error('Downloaded Supabase bundle looks incomplete');
+const indexPath=resolve(dist,'index.html');
+let index=readFileSync(indexPath,'utf8');
+const cdnTag='<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>';
+if(!index.includes(cdnTag))throw Error('Supabase SDK script changed; review backup deployment');
+index=index.replace(cdnTag,'<script src="supabase.min.js" defer></script>');
+writeFileSync(indexPath,index);
 
 // GitHub Pages doesn't need to process Jekyll assets.
 writeFileSync(resolve(dist,'.nojekyll'),'');
