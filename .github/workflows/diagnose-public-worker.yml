@@ -50,7 +50,7 @@ jobs:
           echo "=== Globalping real probes: ES x3, PT x1, DE x1 ==="
           curl -sS -X POST https://api.globalping.io/v1/measurements \
             -H 'Content-Type: application/json' \
-            -d '{"type":"http","target":"https://fantasy-cb-redeiras.cbaloncestoredeiras.workers.dev/","locations":[{"country":"ES","limit":3},{"country":"PT","limit":1},{"country":"DE","limit":1}]}' > /tmp/gp.json
+            -d '{"type":"http","target":"fantasy-cb-redeiras.cbaloncestoredeiras.workers.dev","measurementOptions":{"protocol":"HTTPS","request":{"method":"GET","path":"/"}},"locations":[{"country":"ES","limit":5},{"country":"PT","limit":1},{"country":"DE","limit":1}]}' > /tmp/gp.json
           cat /tmp/gp.json; echo
           MEASUREMENT_ID="$(python3 -c 'import json;print(json.load(open("/tmp/gp.json")).get("id",""))' 2>/dev/null)"
           if [[ -n "$MEASUREMENT_ID" ]]; then
