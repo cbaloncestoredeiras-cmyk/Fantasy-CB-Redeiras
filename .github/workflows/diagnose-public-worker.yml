@@ -7,96 +7,11 @@ on:
 permissions:
   contents: read
 jobs:
-  public-url:
+  rescue-site:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: DNS global tests
-        shell: bash
-        run: |
-          set +e
-          DOMAIN="fantasy-cb-redeiras.cbaloncestoredeiras.workers.dev"
-          echo "=== Resolver: OS ==="
-          getent ahostsv4 "$DOMAIN"
-          echo "=== DNS at Cloudflare 1.1.1.1 ==="
-          dig +time=3 +tries=1 @1.1.1.1 "$DOMAIN" A
-          echo "=== DNS at Google 8.8.8.8 ==="
-          dig +time=3 +tries=1 @8.8.8.8 "$DOMAIN" A
-          echo "=== Cloudflare DNS HTTPS ==="
-          curl -sS --connect-timeout 4 --max-time 10 -H "accept: application/dns-json" "https://cloudflare-dns.com/dns-query?name=$DOMAIN&type=A"; echo
-          echo "=== Google DNS HTTPS ==="
-          curl -sS --connect-timeout 4 --max-time 10 "https://dns.google/resolve?name=$DOMAIN&type=A"; echo
-          echo "=== Control DNS ==="
-          getent ahostsv4 example.com
-      - name: HTTP and TLS checks
-        shell: bash
-        run: |
-          set +e
-          URL="https://fantasy-cb-redeiras.cbaloncestoredeiras.workers.dev"
-          for path in / /index.html /sw.js /app.js /config.js /assets/redeiras-logo.webp /offline.html; do
-            echo "=== $URL$path ==="
-            curl --max-time 10 --connect-timeout 5 -LsS -o /tmp/fantasy-response -w 'http:%{http_code} remote:%{remote_ip} redirects:%{num_redirects} effective:%{url_effective} ssl_verify:%{ssl_verify_result}\n' -D /tmp/fantasy-headers "$URL$path" || true
-            head -c 500 /tmp/fantasy-headers || true; echo
-            if [[ "$path" == "/" ]]; then head -c 500 /tmp/fantasy-response; echo; fi
-          done
-          echo '=== Control HTTPS example.com ==='
-          curl -I --max-time 10 https://example.com || true
-
-      - name: Multi-location HTTP diagnostics from Spain Portugal Germany
-        shell: bash
-        run: |
-          set +e
-          TARGET="https://fantasy-cb-redeiras.cbaloncestoredeiras.workers.dev/"
-          echo "=== Globalping real probes: ES x3, PT x1, DE x1 ==="
-          curl -sS -X POST https://api.globalping.io/v1/measurements \
-            -H 'Content-Type: application/json' \
-            -d '{"type":"http","target":"fantasy-cb-redeiras.cbaloncestoredeiras.workers.dev","measurementOptions":{"protocol":"HTTPS","request":{"method":"GET","path":"/"}},"locations":[{"country":"ES","limit":5},{"country":"PT","limit":1},{"country":"DE","limit":1}]}' > /tmp/gp.json
-          cat /tmp/gp.json; echo
-          MEASUREMENT_ID="$(python3 -c 'import json;print(json.load(open("/tmp/gp.json")).get("id",""))' 2>/dev/null)"
-          if [[ -n "$MEASUREMENT_ID" ]]; then
-            sleep 7
-            curl -sS "https://api.globalping.io/v1/measurements/$MEASUREMENT_ID" > /tmp/gp-result.json
-            python3 -c 'import json; d=json.load(open("/tmp/gp-result.json"));print("status:",d.get("status"));[(print("probe:",r.get("probe",{}).get("country"),r.get("probe",{}).get("city"),r.get("probe",{}).get("asn"),"result:",json.dumps(r.get("result",{}),ensure_ascii=False)[:1400])) for r in d.get("results",[])]' || cat /tmp/gp-result.json
-          fi
-          echo "=== Check-host HTTP: Global nodes ==="
-          curl -sS -H 'Accept: application/json' --max-time 10 "https://check-host.net/check-http?host=$TARGET&max_nodes=20" > /tmp/checkhost.json
-          python3 -c 'import json;d=json.load(open("/tmp/checkhost.json")); print("report:",d.get("permanent_link")); print("nodes:",[(k,v[:3]) for k,v in d.get("nodes",{}).items()])'
-          CHECK_ID="$(python3 -c 'import json;print(json.load(open("/tmp/checkhost.json")).get("request_id",""))' 2>/dev/null)"
-          if [[ -n "$CHECK_ID" ]]; then
-            sleep 7
-            curl -sS --max-time 10 "https://check-host.net/check-result/$CHECK_ID" > /tmp/checkresult.json
-            python3 -c 'import json; d=json.load(open("/tmp/checkresult.json"));print("HTTP statuses:",[(k,v) for k,v in d.items()])' || cat /tmp/checkresult.json
-          fi
-
-      - name: Compare ISP DNS vs trusted DNS at same Spanish probes
-        shell: bash
-        run: |
-          set +e
-          DOMAIN="fantasy-cb-redeiras.cbaloncestoredeiras.workers.dev"
-          for MODE in isp-dns trusted-dns trusted-http; do
-            echo "=== Mode: $MODE ==="
-            case "$MODE" in
-              isp-dns)
-                DATA='{"type":"dns","target":"fantasy-cb-redeiras.cbaloncestoredeiras.workers.dev","locations":"2rRnp5PhyTkQmKkRY00021gB4","measurementOptions":{"query":{"type":"A"}}}'
-                ;;
-              trusted-dns)
-                DATA='{"type":"dns","target":"fantasy-cb-redeiras.cbaloncestoredeiras.workers.dev","locations":"2rRnp5PhyTkQmKkRY00021gB4","measurementOptions":{"resolver":"1.1.1.1","query":{"type":"A"}}}'
-                ;;
-              trusted-http)
-                DATA='{"type":"http","target":"fantasy-cb-redeiras.cbaloncestoredeiras.workers.dev","locations":"2rRnp5PhyTkQmKkRY00021gB4","measurementOptions":{"protocol":"HTTPS","resolver":"1.1.1.1","request":{"method":"HEAD","path":"/"}}}'
-                ;;
-            esac
-            curl -sS -X POST "https://api.globalping.io/v1/measurements" -H "Content-Type: application/json" -d "$DATA" > /tmp/measure.json
-            cat /tmp/measure.json; echo
-            ID="$(python3 -c 'import json;print(json.load(open("/tmp/measure.json")).get("id",""))' 2>/dev/null)"
-            if [[ -n "$ID" ]];then
-              sleep 5
-              curl -sS "https://api.globalping.io/v1/measurements/$ID" >/tmp/results.json
-              python3 -c 'import json;d=json.load(open("/tmp/results.json"));print("status:",d.get("status"));[(print("probe:",r.get("probe",{}).get("country"),r.get("probe",{}).get("city"),r.get("probe",{}).get("asn"),"response:",json.dumps(r.get("result",{}),ensure_ascii=False)[:1000])) for r in d.get("results",[])]' || cat /tmp/results.json
-            fi
-          done
-
-      - name: Validate independent Supabase-hosted rescue frontend
+      - name: Validate recovery static web and SDK
         shell: bash
         run: |
           set -e
@@ -107,13 +22,13 @@ jobs:
             HTTP="$(curl -sS -L --max-time 25 -o /tmp/recovery -w '%{http_code}' -D /tmp/recovery-headers "$URL")"
             grep -iE '^(content-type|x-fantasy-recovery-host|content-length)' /tmp/recovery-headers || true
             echo "status: $HTTP size: $(wc -c </tmp/recovery)"
-            if [[ "$HTTP" != "200" ]];then cat /tmp/recovery | head -c 500;exit 1;fi
+            if [[ "$HTTP" != "200" ]];then cat /tmp/recovery | head -c 800;exit 1;fi
             if [[ "$p" == "" ]];then grep -q '<base href="/functions/v1/fantasy-rescue/">' /tmp/recovery;fi
             if [[ "$p" == "config.js" ]];then grep -q 'sb_publishable_' /tmp/recovery;fi
             if [[ "$p" == "supabase.min.js" ]];then [[ $(wc -c </tmp/recovery) -gt 50000 ]];fi
           done
           echo "=== All rescue assets returned HTTP 200 ==="
-      - name: Test fallback from actual Spanish ISP probe
+      - name: Measure rescue availability from Spanish providers
         shell: bash
         run: |
           set -e
