@@ -95,3 +95,34 @@ jobs:
               python3 -c 'import json;d=json.load(open("/tmp/results.json"));print("status:",d.get("status"));[(print("probe:",r.get("probe",{}).get("country"),r.get("probe",{}).get("city"),r.get("probe",{}).get("asn"),"response:",json.dumps(r.get("result",{}),ensure_ascii=False)[:1000])) for r in d.get("results",[])]' || cat /tmp/results.json
             fi
           done
+
+      - name: Validate independent Supabase-hosted rescue frontend
+        shell: bash
+        run: |
+          set -e
+          BASE="https://vfxazecrdxrtoqzdhclh.supabase.co/functions/v1/fantasy-rescue/"
+          for p in "" app.js pages.js logic.js experience.js push.js config.js supabase.min.js style.css assets/redeiras-logo.webp; do
+            URL="$BASE$p"
+            echo "=== $URL ==="
+            HTTP="$(curl -sS -L --max-time 25 -o /tmp/recovery -w '%{http_code}' -D /tmp/recovery-headers "$URL")"
+            grep -iE '^(content-type|x-fantasy-recovery-host|content-length)' /tmp/recovery-headers || true
+            echo "status: $HTTP size: $(wc -c </tmp/recovery)"
+            if [[ "$HTTP" != "200" ]];then cat /tmp/recovery | head -c 500;exit 1;fi
+            if [[ "$p" == "" ]];then grep -q '<base href="/functions/v1/fantasy-rescue/">' /tmp/recovery;fi
+            if [[ "$p" == "config.js" ]];then grep -q 'sb_publishable_' /tmp/recovery;fi
+            if [[ "$p" == "supabase.min.js" ]];then [[ $(wc -c </tmp/recovery) -gt 50000 ]];fi
+          done
+          echo "=== All rescue assets returned HTTP 200 ==="
+      - name: Test fallback from actual Spanish ISP probe
+        shell: bash
+        run: |
+          set -e
+          curl -sS -X POST https://api.globalping.io/v1/measurements \
+            -H 'Content-Type: application/json' \
+            -d '{"type":"http","target":"vfxazecrdxrtoqzdhclh.supabase.co","measurementOptions":{"protocol":"HTTPS","request":{"method":"GET","path":"/functions/v1/fantasy-rescue/"}},"locations":"2rRnp5PhyTkQmKkRY00021gB4"}' > /tmp/isp.json
+          cat /tmp/isp.json;echo
+          ID="$(python3 -c 'import json;print(json.load(open("/tmp/isp.json")).get("id",""))')"
+          if [[ -z "$ID" ]];then exit 1;fi
+          sleep 7
+          curl -sS "https://api.globalping.io/v1/measurements/$ID" >/tmp/isp-results.json
+          python3 -c 'import json;d=json.load(open("/tmp/isp-results.json")); print("status:",d.get("status"));[(print("probe:",r.get("probe",{}).get("country"),r.get("probe",{}).get("city"),r.get("probe",{}).get("asn"),"result:",r.get("result",{}).get("statusCode"),"error:",r.get("result",{}).get("rawOutput","")[:160])) for r in d.get("results",[])]'
