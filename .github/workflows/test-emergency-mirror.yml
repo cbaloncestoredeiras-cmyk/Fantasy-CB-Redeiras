@@ -17,7 +17,7 @@ jobs:
           set -e
           REPO="cbaloncestoredeiras-cmyk/Fantasy-CB-Redeiras"
           BRANCH="fix/emergency-fantasy-static-mirror-20261213"
-          for HOST in "https://raw.githack.com/$REPO/$BRANCH/site" "https://cdn.statically.io/gh/$REPO/$BRANCH/site"; do
+          for HOST in "https://raw.githack.com/$REPO/$BRANCH/site"; do
             echo "##### TEST $HOST/index.html #####"
             for FILE in index.html config.js app.js logic.js pages.js style.css assets/redeiras-logo.webp; do
               curl -sS -L --connect-timeout 5 --max-time 20 -D /tmp/headers -o /tmp/body -w "RESULT %{http_code} bytes:%{size_download} redirects:%{num_redirects} final:%{url_effective}\\n" "$HOST/$FILE" || true
