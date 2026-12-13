@@ -1,0 +1,38 @@
+name: Diagnose version-url alternative
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/diagnose-version-url.yml'
+permissions: {contents: read}
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Test live Worker version URL DNS and TLS
+        shell: bash
+        run: |
+          set +e
+          for HOST in "fantasy-cb-redeiras.cbaloncestoredeiras.workers.dev" "54e5a784-fantasy-cb-redeiras.cbaloncestoredeiras.workers.dev"; do
+            echo "==== $HOST / github runner ===="
+            dig +short "$HOST" A
+            curl -LsS --max-time 12 --connect-timeout 4 -o /tmp/body -w "HTTP %{http_code}, final %{url_effective}, remote %{remote_ip}, bytes %{size_download}\\n" "https://$HOST/" || true
+            head -c 100 /tmp/body;echo
+            echo "==== $HOST / Spain Digi ISP ===="
+            for TYPE in dns http;do
+              if [ "$TYPE" = "dns" ];then
+                DATA="{\"type\":\"dns\",\"target\":\"$HOST\",\"locations\":\"2rRnp5PhyTkQmKkRY00021gB4\",\"measurementOptions\":{\"query\":{\"type\":\"A\"}}"
+              else
+                DATA="{\"type\":\"http\",\"target\":\"$HOST\",\"locations\":\"2rRnp5PhyTkQmKkRY00021gB4\",\"measurementOptions\":{\"protocol\":\"HTTPS\",\"request\":{\"method\":\"GET\",\"path\":\"/\"}}}"
+              fi
+              curl -sS -X POST "https://api.globalping.io/v1/measurements" -H "Content-Type: application/json" -d "$DATA" > /tmp/measure.json
+              ID="$(python3 -c 'import json;print(json.load(open("/tmp/measure.json")).get("id",""))' 2>/dev/null)"
+              echo "MEASURE $TYPE id=$ID"
+              if [ -n "$ID" ];then
+                sleep 6
+                curl -sS "https://api.globalping.io/v1/measurements/$ID" >/tmp/results.json
+                python3 -c 'import json;d=json.load(open("/tmp/results.json"));print("status",d.get("status"));[(print("location",r.get("probe",{}).get("country"),r.get("probe",{}).get("city"),r.get("probe",{}).get("asn"),"result",json.dumps(r.get("result",{}),ensure_ascii=False)[:900])) for r in d.get("results",[])]'
+              else
+                cat /tmp/measure.json
+              fi
+            done
+          done
