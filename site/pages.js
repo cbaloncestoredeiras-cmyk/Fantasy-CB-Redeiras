@@ -8,11 +8,12 @@ import {simulatorPanel,idealTeamPanel} from './strategy-view.js';
 import {homeExperience,guidePage,deadline,countdown} from './experience.js';
 import {courtLineup,popularityPanel,analyticsPage,recordsPanel} from './analytics-view.js';
 import {rankingMoves} from './ranking-trends.js';
+import {brokerEuros,brokerRankRows} from './broker-ranking.js';
 import {navIcon} from './nav-icons.js';
 
 const cfg=window.FANTASY_CONFIG||{};
 const root=document.querySelector('#root');
-const state={client:null,session:null,page:'home',data:null,draft:[],search:'',filter:'all',compareIds:[],rankRound:'general',analyticsSort:'fantasy_points',guideStep:0,installHelp:false,modal:null,rawPdf:'',importRows:null,unmatchedStatsPlayers:[],loading:false,authMode:'password',recoveringPassword:false,mobileMenuOpen:false,marketTool:'compare',marketSort:'price-desc',adminTab:'partido'};
+const state={client:null,session:null,page:'home',data:null,draft:[],search:'',filter:'all',compareIds:[],rankRound:'general',rankMode:'points',analyticsSort:'fantasy_points',guideStep:0,installHelp:false,modal:null,rawPdf:'',importRows:null,unmatchedStatsPlayers:[],loading:false,authMode:'password',recoveringPassword:false,mobileMenuOpen:false,marketTool:'compare',marketSort:'price-desc',adminTab:'partido'};
 const LOGO='<img class="brand-emblem" src="assets/redeiras-logo.webp" alt="Escudo do CB Redeiras">';
 const NAV=[['home','⌂','Inicio'],['market','◫','Mercado'],['team','▣','O meu equipo'],['ranking','♛','Clasificación'],['analytics','◈','Estatísticas'],['calendar','▦','Calendario'],['vote','✦','Votación'],['guide','?','Guía'],['admin','⚙','Administración']];
 function toast(message,error=false){document.querySelector('.toast')?.remove();const div=document.createElement('div');div.className='toast'+(error?' error':'');div.textContent=message;div.setAttribute('role',error?'alert':'status');div.setAttribute('aria-live',error?'assertive':'polite');document.body.append(div);setTimeout(()=>div.remove(),6000);}
@@ -235,10 +236,13 @@ function ranking(){
  const requested=String(state.rankRound||'general');
  const selected=requested==='general'||!finished.some(f=>String(f.round_number)===requested)?'general':requested;
  const weekly=selected!=='general';
- const rows=weekly?(d.weeklyRanking||[]).filter(t=>String(t.round_number)===selected).map(t=>({
-   position:t.position,team_id:t.team_id,team_name:t.team_name,manager_alias:t.manager_alias,total_points:t.round_points
- })):d.leaderboard;
- const movements=weekly?new Map():rankingMoves(d.fixtures,d.weeklyRanking,rows);
+ const broker=state.rankMode==='broker';
+ const rows=broker
+  ?brokerRankRows(weekly?(d.brokerWeeklyRanking||[]).filter(t=>String(t.round_number)===selected):d.brokerLeaderboard||[],weekly)
+  :weekly?(d.weeklyRanking||[]).filter(t=>String(t.round_number)===selected).map(t=>({
+    position:t.position,team_id:t.team_id,team_name:t.team_name,manager_alias:t.manager_alias,total_points:t.round_points
+   })):d.leaderboard;
+ const movements=weekly||broker?new Map():rankingMoves(d.fixtures,d.weeklyRanking,rows);
  const moveLabel=row=>{
    const move=movements.get(row.team_id);
    if(move==null)return '';
@@ -246,34 +250,50 @@ function ranking(){
      (move>0?'Subiu '+move+' postos':move<0?'Baixou '+Math.abs(move)+' postos':'Sen cambios')+'">'+
      (move>0?'↑ '+move:move<0?'↓ '+Math.abs(move):'—')+'</span>';
  };
+ const mainValue=row=>broker?brokerEuros(row.amount,weekly):pts(row.total_points)+' pts';
+ const secondaryValue=row=>broker?(weekly?'Patrimonio: ':'Ganancia: ')+brokerEuros(row.secondary,!weekly):'';
  const best=rows.slice(0,3);
- const podium=rows.length?'<div class="ranking-podium" aria-label="Primeiros equipos da clasificación">'+best.map((t,i)=>
+ const podium=rows.length?'<div class="ranking-podium'+(broker?' broker-podium':'')+'" aria-label="Primeiros equipos da clasificación">'+best.map((t,i)=>
    '<div class="podium-card podium-'+(i+1)+(d.team?.id===t.team_id?' mine':'')+'"><span class="podium-rank">'+t.position+'º</span>'+
    '<div><strong>'+h(t.team_name)+'</strong><small>'+h(t.manager_alias||'')+'</small></div>'+
-   '<b>'+pts(t.total_points)+' <small>pts</small></b></div>').join('')+'</div>':'';
- const table='<div class="tablewrap ranking-tablewrap"><table class="table"><thead><tr><th scope="col">#</th><th scope="col">Equipo Fantasy</th><th scope="col">Mánager</th><th scope="col" class="num">Puntos</th></tr></thead><tbody>'+
+   '<b>'+mainValue(t)+'</b>'+(broker?'<small class="broker-secondary">'+secondaryValue(t)+'</small>':'')+'</div>').join('')+'</div>':'';
+ const mainTitle=broker?(weekly?'Ganancia da xornada':'Patrimonio'):'Puntos';
+ const secondaryTitle=weekly?'Patrimonio tras X'+selected:'Ganancia acumulada';
+ const table='<div class="tablewrap ranking-tablewrap"><table class="table"><thead><tr><th scope="col">#</th><th scope="col">Equipo Fantasy</th><th scope="col">Mánager</th><th scope="col" class="num">'+mainTitle+'</th>'+
+   (broker?'<th scope="col" class="num">'+secondaryTitle+'</th>':'')+'</tr></thead><tbody>'+
  rows.map(t=>'<tr class="'+(d.team?.id===t.team_id?'ranking-own':'')+'"><td><b>'+t.position+'</b></td>'+
  '<td><b>'+h(t.team_name)+'</b>'+(d.team?.id===t.team_id?' <span class="tag good">TI</span>':'')+
- (!weekly?' '+moveLabel(t):'')+'</td><td>'+h(t.manager_alias||'')+'</td><td class="num"><b>'+pts(t.total_points)+'</b></td></tr>').join('')+'</tbody></table></div>';
- const cards='<ol class="ranking-cards" aria-label="Clasificación de equipos">'+rows.map(t=>
+ (!weekly&&!broker?' '+moveLabel(t):'')+'</td><td>'+h(t.manager_alias||'')+'</td><td class="num"><b>'+mainValue(t)+'</b></td>'+
+ (broker?'<td class="num">'+brokerEuros(t.secondary,!weekly)+'</td>':'')+'</tr>').join('')+'</tbody></table></div>';
+ const cards='<ol class="ranking-cards'+(broker?' broker-cards':'')+'" aria-label="Clasificación de equipos">'+rows.map(t=>
  '<li class="ranking-card '+(d.team?.id===t.team_id?'ranking-own':'')+'"><span class="ranking-position">'+t.position+'</span>'+
  '<div class="ranking-names"><b>'+h(t.team_name)+'</b>'+(d.team?.id===t.team_id?' <span class="tag good">TI</span>':'')+
- '<small>'+h(t.manager_alias||'')+'</small>'+(!weekly?moveLabel(t):'')+'</div>'+
- '<strong class="ranking-points">'+pts(t.total_points)+'<small>pts</small></strong></li>').join('')+'</ol>';
- const choose='<div class="ranking-selector"><label for="ranking-round">Ver clasificación</label><select id="ranking-round">'+
+ '<small>'+h(t.manager_alias||'')+'</small>'+(!weekly&&!broker?moveLabel(t):'')+'</div>'+
+ '<strong class="ranking-points">'+mainValue(t)+(broker?'<small>'+secondaryValue(t)+'</small>':'<small>pts</small>')+'</strong></li>').join('')+'</ol>';
+ const filters='<div class="ranking-selector"><label for="ranking-mode">Tipo de clasificación</label><select id="ranking-mode">'+
+ option('points','Puntos Fantasy',broker?'broker':'points')+
+ option('broker','Bróker · patrimonio',broker?'broker':'points')+'</select></div>'+
+ '<div class="ranking-selector"><label for="ranking-round">Ver clasificación</label><select id="ranking-round">'+
  option('general','Xeral',selected)+finished.map(f=>option(String(f.round_number),'X'+f.round_number+' · '+f.opponent,selected)).join('')+'</select></div>';
- const noRows=weekly?'Aínda non hai puntuacións rexistradas para esta xornada.':'Aínda non hai puntuacións nin equipos';
- const error=weekly&&d.weeklyRankingError?'<div class="notice error">Non foi posible cargar a clasificación semanal. Revisa a conexión e actualiza a páxina.</div>':'';
+ const noRows=broker?(weekly?'Non hai quintetos completos e prezos publicados para esta xornada.':'Aínda non hai equipos co patrimonio dispoñible.')
+  :weekly?'Aínda non hai puntuacións rexistradas para esta xornada.':'Aínda non hai puntuacións nin equipos';
+ const errorMessage=broker?(weekly?d.brokerWeeklyRankingError:d.brokerRankingError):weekly?d.weeklyRankingError:null;
+ const error=errorMessage?'<div class="notice error">Non foi posible cargar esta clasificación. Revisa a conexión e actualiza a páxina.</div>':'';
  const idealRound=weekly?Number(selected):finished[0]?.round_number;
  const myRow=rows.find(x=>x.team_id===d.team?.id);
- return pageHeader(weekly?'Clasificación · X'+selected:'Clasificación xeral',
-  weekly?'Puntos oficiais desta xornada; non dependen do quinteto actual.':'Puntos acumulados das xornadas publicadas.')+
-  '<div class="ranking-topline">'+choose+
- (myRow?'<div class="ranking-me"><span>O teu equipo · '+h(myRow.team_name)+'</span><strong>'+h(myRow.position)+'º · '+pts(myRow.total_points)+' pts</strong></div>':'')+'</div>'+
+ const description=broker?(weekly
+  ?'Variación dos prezos dos cinco xogadores bloqueados nesta xornada. Sen contar os fichaxes posteriores.'
+  :'Patrimonio actual = valor dos cinco xogadores + efectivo. A ganancia mídese desde os 6 M€ iniciais.')
+  :(weekly?'Puntos oficiais desta xornada; non dependen do quinteto actual.':'Puntos acumulados das xornadas publicadas.');
+ return pageHeader(weekly?'Clasificación · X'+selected:'Clasificación xeral',description)+
+  '<div class="ranking-topline">'+filters+
+ (myRow?'<div class="ranking-me"><span>O teu equipo · '+h(myRow.team_name)+'</span><strong>'+h(myRow.position)+'º · '+mainValue(myRow)+'</strong>'+
+ (broker?'<small>'+secondaryValue(myRow)+'</small>':'')+'</div>':'')+'</div>'+
  podium+
  panel(error+(rows.length?'<div class="ranking-results">'+table+cards+'</div>':empty(noRows,'♛')))+
+ (broker?'<p class="mini muted ranking-move-note">A clasificación de bróker é informativa: non cambia a puntuación Fantasy nin os prezos. As xornadas usan os quintetos e os cambios de prezo oficiais xa publicados.</p>':'')+
  (movements.size?'<p class="mini muted ranking-move-note">As frechas indican cambios de posición estimados fronte á xornada publicada anterior; en caso de empate poden diferir do desempate oficial.</p>':'')+
- idealTeamPanel(d,idealRound,person)+recordsPanel(d);
+ (!broker?idealTeamPanel(d,idealRound,person)+recordsPanel(d):'');
 }
 function analytics(){
  return pageHeader('Estatísticas do Fantasy','Máis datos para analizar xogadores con resultados oficiais publicados.')+analyticsPage(state.data,state.analyticsSort,person);
