@@ -1,0 +1,53 @@
+name: Verify public Fantasy broker release
+on:
+  pull_request:
+    paths: ['.github/workflows/verify-live-broker-release.yml']
+permissions: {contents: read}
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save playwright@1.56.1
+      - name: Confirm production received the new read-only ranking
+        shell: bash
+        run: |
+          set -e
+          BASE="https://fantasy-cb-redeiras.cbaloncestoredeiras.workers.dev"
+          for i in $(seq 1 12); do
+            echo "Production check #$i"
+            code="$(curl -sS -L --connect-timeout 4 --max-time 12 -o /tmp/broker -D /tmp/headers -w '%{http_code}' "$BASE/broker-ranking.js" || true)"
+            echo "broker-ranking.js HTTP $code bytes $(wc -c </tmp/broker 2>/dev/null || echo 0)"
+            if [ "$code" = 200 ] && grep -q 'brokerRankRows' /tmp/broker && grep -q 'javascript' /tmp/headers; then
+              echo "New broker module deployed"
+              break
+            fi
+            sleep 15
+          done
+          grep -q 'brokerRankRows' /tmp/broker
+          for pair in 'pages.js:ranking-mode' 'app.js:fantasy_broker_leaderboard'; do
+            file="${pair%%:*}";needle="${pair#*:}"
+            code="$(curl -sS -L --connect-timeout 4 --max-time 12 -o /tmp/asset -w '%{http_code}' "$BASE/$file")"
+            echo "$file HTTP $code"
+            test "$code" = '200'
+            grep -q "$needle" /tmp/asset
+          done
+      - name: Production browser login screen smoke test
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox']});
+          const page=await browser.newPage({viewport:{width:393,height:852},isMobile:true,hasTouch:true});
+          const errs=[];
+          page.on('pageerror',e=>errs.push(String(e)));
+          page.on('console',m=>{if(m.type()==='error')errs.push(m.text());});
+          const r=await page.goto('https://fantasy-cb-redeiras.cbaloncestoredeiras.workers.dev/',{waitUntil:'domcontentloaded',timeout:45000});
+          console.log('HTTP',r?.status(),'TITLE',await page.title());
+          await page.locator('#auth-email').waitFor({state:'visible',timeout:20000});
+          console.log('LOGIN rendered:',await page.locator('#auth-email').isVisible());
+          console.log('Page JS errors:',errs);
+          if(errs.length)throw Error('Browser JS errors');
+          await browser.close();
+          JS
