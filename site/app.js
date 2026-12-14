@@ -50,14 +50,18 @@ async function load(){
  const transfers=teams.length?await toPromise(c.from('transfers').select('*').eq('team_id',teams[0].id).order('executed_at',{ascending:true})):[];
  const transferStatusR=teams.length?await c.rpc('fantasy_transfer_status',{p_team:teams[0].id}):{data:null,error:null};
  if(transferStatusR.error)console.warn('Contador de cambios non dispoñible:',transferStatusR.error.message);
- const [rankR,weeklyR,popularityR,coachAccessR]=await Promise.all([
+ const [rankR,weeklyR,brokerR,brokerWeeklyR,popularityR,coachAccessR]=await Promise.all([
   c.rpc('fantasy_leaderboard',{p_season:season.id}),
   c.rpc('fantasy_round_leaderboard',{p_season:season.id}),
+  c.rpc('fantasy_broker_leaderboard',{p_season:season.id}),
+  c.rpc('fantasy_broker_round_leaderboard',{p_season:season.id}),
   c.rpc('fantasy_player_popularity',{p_season:season.id}),
   c.rpc('fantasy_coach_vote_access',{p_club:clubId})
  ]);
  if(rankR.error)throw rankR.error;
  if(weeklyR.error)console.warn('Clasificación semanal non dispoñible:',weeklyR.error.message);
+ if(brokerR.error)console.warn('Clasificación xeral de bróker non dispoñible:',brokerR.error.message);
+ if(brokerWeeklyR.error)console.warn('Clasificación semanal de bróker non dispoñible:',brokerWeeklyR.error.message);
  if(popularityR.error)console.warn('Popularidade non dispoñible:',popularityR.error.message);
  if(coachAccessR.error)console.warn('Voto do adestrador non dispoñible:',coachAccessR.error.message);
  const metricsR=role==='admin'?await c.rpc('fantasy_admin_metrics',{p_club:clubId}):{data:null,error:null};
@@ -78,7 +82,7 @@ async function load(){
  const fullPlayers=players.map(p=>({...p,positions:positionMap[p.id]||[]}));
  const playerMap=Object.fromEntries(fullPlayers.map(p=>[p.id,p]));
  state.data={role,club:clubR.data,season,players:fullPlayers,playerMap,prices:priceMap,photoUrls,fixtures,
- team:teams[0]||null,roster:roster.map(r=>r.player_id),transfers,transferStatus:transferStatusR.data||null,leaderboard:rankR.data||[],weeklyRanking:weeklyR.data||[],weeklyRankingError:weeklyR.error?.message||null,popularity:popularityR.data||[],
+ team:teams[0]||null,roster:roster.map(r=>r.player_id),transfers,transferStatus:transferStatusR.data||null,leaderboard:rankR.data||[],weeklyRanking:weeklyR.data||[],weeklyRankingError:weeklyR.error?.message||null,brokerLeaderboard:brokerR.data||[],brokerRankingError:brokerR.error?.message||null,brokerWeeklyRanking:brokerWeeklyR.data||[],brokerWeeklyRankingError:brokerWeeklyR.error?.message||null,popularity:popularityR.data||[],
  alias:alias[0]?.display_name||'Redeirista',callups,eligibleFixtures:voterAccount[0]?.player_id?eligible.map(x=>x.fixture_id):[],
  linkedPlayer:voterAccount[0]?.player_id||null,coachVoter:coachAccessR.error?false:coachAccessR.data===true,
  stats,history,metrics:metricsR.data,launchStatus:launchR.data};
@@ -409,6 +413,7 @@ root.addEventListener('change',async e=>{
  }
  if(e.target.id==='market-sort'){state.marketSort=e.target.value;const box=document.getElementById('market-table');if(box)box.innerHTML=marketTable();}
  if(e.target.id==='ranking-round'){state.rankRound=e.target.value;present();}
+ if(e.target.id==='ranking-mode'){state.rankMode=e.target.value==='broker'?'broker':'points';present();}
   if(e.target.id==='analytics-sort'){state.analyticsSort=e.target.value;present();}
  if(e.target.id==='admin-photo-player'){state.adminPlayer=e.target.value;present();}
  if(e.target.id==='availability-player'){state.adminAvailabilityPlayer=e.target.value;present();}
