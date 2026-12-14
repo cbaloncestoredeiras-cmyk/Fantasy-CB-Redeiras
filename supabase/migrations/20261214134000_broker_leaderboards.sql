@@ -15,7 +15,7 @@ BEGIN
   WITH wealth AS (
     SELECT t.id, t.name, t.created_at,
            coalesce(pr.display_name,'Participante') AS alias,
-           t.cash::bigint+coalesce(sum(mp.price::bigint),0) AS value
+           t.cash::bigint+coalesce(sum(mp.price::bigint),0)::bigint AS value
     FROM public.fantasy_teams t
     LEFT JOIN public.profiles pr ON pr.id=t.user_id
     LEFT JOIN public.team_rosters tr ON tr.team_id=t.id
@@ -47,7 +47,7 @@ BEGIN
   WITH gains AS (
     SELECT f.round_number AS rnd,t.id,t.name,t.created_at,
            coalesce(pr.display_name,'Participante') AS alias,
-           sum(ph.price_after::bigint-ph.price_before::bigint) AS earned
+           sum(ph.price_after::bigint-ph.price_before::bigint)::bigint AS earned
     FROM public.team_round_scores trs
     JOIN public.fixtures f ON f.id=trs.fixture_id
       AND f.season_id=p_season AND f.status='finalized'
@@ -61,8 +61,8 @@ BEGIN
   ),
   snapshots AS (
     SELECT g.*,6000000::bigint+
-      sum(g.earned) OVER (PARTITION BY g.id ORDER BY g.rnd
-                         ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS capital
+      (sum(g.earned) OVER (PARTITION BY g.id ORDER BY g.rnd
+                         ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW))::bigint AS capital
     FROM gains g
   )
   SELECT snap.rnd,
