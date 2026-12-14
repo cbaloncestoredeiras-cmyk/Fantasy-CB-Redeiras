@@ -257,3 +257,19 @@
  .podium-card>b{font-size:15px}
 }
 @media(prefers-reduced-motion:reduce){.market-tool-tab,.admin-tab{transition:none}}
+
+
+/* Broker classification uses the same desktop table and mobile cards as points.
+   Display euro amounts at full precision (changes are rounded to 5,000 €). */
+.ranking-topline .ranking-selector{flex:1 1 200px;min-width:min(100%,180px)}
+.ranking-topline .ranking-me{flex:1 1 260px}
+.ranking-me small{display:block;color:#356b84;font-size:12px}
+.broker-podium .podium-card>b{font-size:clamp(.83rem,1.4vw,1.18rem);white-space:nowrap}
+.broker-podium .broker-secondary{display:block;color:#53758a;font-size:.73rem;font-weight:600;line-height:1.35}
+.broker-cards .ranking-points{font-size:.91rem;white-space:nowrap}
+.broker-cards .ranking-points small{font-size:.66rem}
+@media(max-width:500px){
+ .broker-podium .podium-card>b{font-size:.73rem}
+ .broker-podium .broker-secondary{font-size:.65rem}
+ .broker-cards .ranking-points{font-size:.85rem}
+}
