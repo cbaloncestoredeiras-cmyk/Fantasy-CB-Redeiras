@@ -250,13 +250,14 @@ function ranking(){
      (move>0?'Subiu '+move+' postos':move<0?'Baixou '+Math.abs(move)+' postos':'Sen cambios')+'">'+
      (move>0?'↑ '+move:move<0?'↓ '+Math.abs(move):'—')+'</span>';
  };
- const mainValue=row=>broker?brokerEuros(row.amount,weekly):pts(row.total_points)+' pts';
+ const mainValue=row=>broker?brokerEuros(row.amount,weekly):pts(row.total_points);
+ const fullValue=row=>broker?mainValue(row):mainValue(row)+' pts';
  const secondaryValue=row=>broker?(weekly?'Patrimonio: ':'Ganancia: ')+brokerEuros(row.secondary,!weekly):'';
  const best=rows.slice(0,3);
  const podium=rows.length?'<div class="ranking-podium'+(broker?' broker-podium':'')+'" aria-label="Primeiros equipos da clasificación">'+best.map((t,i)=>
    '<div class="podium-card podium-'+(i+1)+(d.team?.id===t.team_id?' mine':'')+'"><span class="podium-rank">'+t.position+'º</span>'+
    '<div><strong>'+h(t.team_name)+'</strong><small>'+h(t.manager_alias||'')+'</small></div>'+
-   '<b>'+mainValue(t)+'</b>'+(broker?'<small class="broker-secondary">'+secondaryValue(t)+'</small>':'')+'</div>').join('')+'</div>':'';
+   '<b>'+fullValue(t)+'</b>'+(broker?'<small class="broker-secondary">'+secondaryValue(t)+'</small>':'')+'</div>').join('')+'</div>':'';
  const mainTitle=broker?(weekly?'Ganancia da xornada':'Patrimonio'):'Puntos';
  const secondaryTitle=weekly?'Patrimonio tras X'+selected:'Ganancia acumulada';
  const table='<div class="tablewrap ranking-tablewrap"><table class="table"><thead><tr><th scope="col">#</th><th scope="col">Equipo Fantasy</th><th scope="col">Mánager</th><th scope="col" class="num">'+mainTitle+'</th>'+
@@ -287,7 +288,7 @@ function ranking(){
   :(weekly?'Puntos oficiais desta xornada; non dependen do quinteto actual.':'Puntos acumulados das xornadas publicadas.');
  return pageHeader(weekly?'Clasificación · X'+selected:'Clasificación xeral',description)+
   '<div class="ranking-topline">'+filters+
- (myRow?'<div class="ranking-me"><span>O teu equipo · '+h(myRow.team_name)+'</span><strong>'+h(myRow.position)+'º · '+mainValue(myRow)+'</strong>'+
+ (myRow?'<div class="ranking-me"><span>O teu equipo · '+h(myRow.team_name)+'</span><strong>'+h(myRow.position)+'º · '+fullValue(myRow)+'</strong>'+
  (broker?'<small>'+secondaryValue(myRow)+'</small>':'')+'</div>':'')+'</div>'+
  podium+
  panel(error+(rows.length?'<div class="ranking-results">'+table+cards+'</div>':empty(noRows,'♛')))+
