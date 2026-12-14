@@ -11,5 +11,5 @@ export function brokerEuros(value,signed=false){
  const number=Number(value);
  if(!Number.isFinite(number))return '—';
  const sign=number<0?'−':signed&&number>0?'+':'';
- return sign+new Intl.NumberFormat('es-ES',{maximumFractionDigits:0}).format(Math.abs(number))+' €';
+ return sign+new Intl.NumberFormat('es-ES',{maximumFractionDigits:0,useGrouping:'always'}).format(Math.abs(number))+' €';
 }
