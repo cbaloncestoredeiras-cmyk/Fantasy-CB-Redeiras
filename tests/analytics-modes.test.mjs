@@ -83,7 +83,7 @@ test('statistics panel sorts correctly by current mode and shows both selectors'
  assert.match(perGame,/Por partido/);
  assert.match(total,/Total acumulado/);
  assert.match(per40,/Por 40 minutos/);
- assert.match(per40,/20 min/);
+ assert.match(per40,/60 min/);
  // Juan leads by total points (35 vs 24); Diego leads by per40 (24 vs 23.33).
  assert.ok(total.indexOf('Juan')<total.indexOf('Diego'));
  assert.ok(per40.indexOf('Diego')<per40.indexOf('Juan'));
