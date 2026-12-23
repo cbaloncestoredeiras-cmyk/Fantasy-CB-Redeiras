@@ -99,3 +99,18 @@ test('player profile summary follows selected mode but per-game history remains 
  assert.match(total,/X5/);
  assert.doesNotMatch(total,/X8/);
 });
+
+
+test('J5-style partial video is excluded from /40 extrapolation, not erased from observed totals',()=>{
+ const marked={...data,fixtures:data.fixtures.map(f=>f.id==='f5'
+  ?{...f,supplemental_stats_note:'Boxscore parcial ata a lesión; minutos, puntos e VAL oficiais.'}:f)};
+ const m=playerSeasonStats(marked,'a');
+ assert.equal(m.totals.rebounds,10);
+ assert.equal(m.averages.rebounds,5);
+ assert.equal(m.observedGames.rebounds,2);
+ assert.equal(m.per40.rebounds,10.67);
+ assert.equal(m.per40Games.rebounds,1);
+ assert.equal(m.observedMinutes.rebounds,30);
+ assert.equal(m.per40.points,23.33);
+ assert.equal(m.per40.fantasy_points,27.33);
+});
