@@ -124,7 +124,7 @@ export function analyticsPage(data,sort='fantasy_points',person,mode='per_game')
   if(field.endsWith('_pct'))return metrics.observedGames[field]+' partido(s) con tiros rexistrados';
   if(selectedMode==='per40'&&field!=='minutes'){
    const n=metrics.per40Games[field];
-   return n? n+' partido(s) · '+pts(metrics.observedMinutes[field])+' min':'Sen minutos rexistrados';
+   return n? n+' partido(s) · '+pts(metrics.observedMinutes[field])+' min':'Sen partidos con mostra completa';
   }
   return metrics.observedGames[field]+' partido(s) con rexistro';
  };
@@ -139,7 +139,7 @@ export function analyticsPage(data,sort='fantasy_points',person,mode='per_game')
  const explain=selectedMode==='total'
   ?'Total acumulado dos partidos disputados con datos publicados. As porcentaxes calcúlanse cos tiros anotados e intentados, non se suman.'
   :selectedMode==='per40'
-   ?'Por 40 = estatística rexistrada × 40 ÷ minutos deses mesmos partidos. Os datos parciais non se tratan como ceros; as porcentaxes mantéñense e os minutos son a media real. O Fantasy inclúe os bonus de votos.'
+   ?'Por 40 = estatística rexistrada × 40 ÷ minutos deses mesmos partidos. Exclúense os boxscores marcados como parciais desta normalización (agás datos oficiais); as porcentaxes mantéñense e os minutos son a media real. O Fantasy inclúe os bonus de votos.'
    :'Media por partido disputado, non por convocatoria. As estatísticas non rexistradas non se contan como ceros.';
  return '<section class="panel analytics-page"><div class="row analytics-toolbar"><div><h2>Estatísticas avanzadas</h2><p class="mini muted">'+
   h(explain)+'</p></div>'+
