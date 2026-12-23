@@ -1,14 +1,22 @@
 import {BOX_FIELDS,BOX_PCT,recorded,boxPercentage} from './boxscore.js';
 import {escapeHtml as h,pts} from './logic.js';
-import {FIELDS,playerSeasonStats,leaderboardLeaders,seasonRecords,popularityRows} from './analytics.js';
+import {FIELDS,playerSeasonStats,leaderboardLeaders,seasonRecords,popularityRows,ANALYTICS_MODES,playerMetricValue} from './analytics.js';
 const val=n=>n==null?'—':pts(n);
 const statistic=(name,value,detail='')=>'<div class="analytics-kpi"><span>'+h(name)+'</span><strong>'+val(value)+'</strong>'+(detail?'<small>'+h(detail)+'</small>':'')+'</div>';
-export function playerAdvancedPanel(data,id){
+export function playerAdvancedPanel(data,id,mode='per_game'){
+ const selectedMode=Object.hasOwn(ANALYTICS_MODES,mode)?mode:'per_game';
  const m=playerSeasonStats(data,id);
  if(!m.played)return '<section class="insight-section"><h3>Estatísticas avanzadas</h3><p class="insight-empty">Sen partidos Fantasy publicados deste xogador. Non se amosan valoracións provisionais.</p></section>';
  const keys=[['fantasy_points','Fantasy'],['pir','PIR'],['points','Puntos'],['rebounds','Rebotes'],['assists','Asistencias'],['minutes','Minutos']];
- const blocks=keys.map(([key,label])=>statistic(label,m.averages[key],
-  key==='rebounds'||key==='assists'?'Media de '+m.observedGames[key]+' partido(s) con rexistro':'Media por partido')).join('');
+ const blocks=keys.map(([key,label])=>{
+  const value=playerMetricValue(m,key,selectedMode);
+  const isMinutes=selectedMode==='per40'&&key==='minutes';
+  const detail=isMinutes?'Minutos reais por partido (sen normalizar)':
+    selectedMode==='total'?'Total de '+m.observedGames[key]+' partido(s)':
+    selectedMode==='per40'?'Por 40 min · '+m.per40Games[key]+' partido(s) con rexistro':
+    'Media · '+m.observedGames[key]+' partido(s) con rexistro';
+  return statistic(label,value,detail);
+ }).join('');
  const completed=m.games.slice().reverse();
  const fixtureNotes=new Map((data.fixtures||[]).filter(f=>f.supplemental_stats_note).map(f=>[f.id,f.supplemental_stats_note]));
  const rows=completed.map(g=>'<tr><th scope="row">X'+g.round+
@@ -39,6 +47,7 @@ export function playerAdvancedPanel(data,id){
  '<p class="mini muted">SR = tapóns recibidos; PFD = faltas recibidas; EFF non é VAL/PIR. — indica dato non rexistrado.</p></details>';
 
  return '<section class="insight-section advanced-profile"><h3>Estatísticas avanzadas</h3>'+
+ '<p class="mini muted">Vista: '+h(ANALYTICS_MODES[selectedMode])+'. Os valores por 40 minutos son estimacións normalizadas, non resultados reais de 40 minutos xogados.</p>'+
  '<div class="analytics-kpis">'+blocks+'</div>'+
  '<p class="mini muted">Partidos disputados: '+m.played+' · Máximo Fantasy: '+pts(m.best)+' · Regularidade (desviación): '+(m.consistency==null?'—':pts(m.consistency))+' puntos.</p>'+
  '<div class="tablewrap"><table class="table analytics-history"><thead><tr><th scope="col">Xornada</th><th scope="col">Fantasy</th><th scope="col">PIR</th><th scope="col">PTS</th><th scope="col">REB</th><th scope="col">AST</th><th scope="col">MIN</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
@@ -99,17 +108,44 @@ export function popularityPanel(data){
  '<small>'+(v.pct==null?'Menos de 3 equipos':pts(v.pct)+' % · '+v.picks+' equipos')+'</small></div>'+
  (v.pct==null?'': '<div class="popularity-track" aria-hidden="true"><span style="width:'+Math.max(0,Math.min(100,v.pct))+'%"></span></div>')+'</div>').join('')+'</div></section>';
 }
-export function analyticsPage(data,sort='fantasy_points',person){
+export function analyticsPage(data,sort='fantasy_points',person,mode='per_game'){
+ const selectedMode=Object.hasOwn(ANALYTICS_MODES,mode)?mode:'per_game';
  const stats=leaderboardLeaders(data),field=FIELDS.some(x=>x[0]===sort)?sort:'fantasy_points';
- const sorted=stats.slice().sort((a,b)=>(b.metrics.averages[field]??-9999)-(a.metrics.averages[field]??-9999)||a.player.name.localeCompare(b.player.name));
- const options=FIELDS.map(([key,label])=>'<option value="'+key+'"'+(field===key?' selected':'')+'>'+h(label)+'</option>').join('');
- const html=sorted.length?'<div class="analytics-ranking">'+sorted.map((r,i)=>
-  '<div class="analytics-player"><span class="analytics-place">'+(i+1)+'</span>'+person(r.player)+
-  '<div class="analytics-right"><strong>'+(r.metrics.averages[field]==null?'—':pts(r.metrics.averages[field])+(field.endsWith('_pct')?' %':''))+'</strong><small>'+r.metrics.observedGames[field]+' partidos con rexistro</small></div>'+
-  '<button type="button" class="btn small secondary" data-player="'+h(r.player.id)+'">Perfil</button></div>').join('')+'</div>':
+ const sorted=stats.slice().sort((a,b)=>{
+  const left=playerMetricValue(a.metrics,field,selectedMode);
+  const right=playerMetricValue(b.metrics,field,selectedMode);
+  return (right??-9999)-(left??-9999)||a.player.name.localeCompare(b.player.name);
+ });
+ const metricOptions=FIELDS.map(([key,label])=>'<option value="'+key+'"'+(field===key?' selected':'')+'>'+
+  h(key==='minutes'&&selectedMode==='per40'?label+' (media real)':label)+'</option>').join('');
+ const modeOptions=Object.entries(ANALYTICS_MODES).map(([key,label])=>
+  '<option value="'+key+'"'+(selectedMode===key?' selected':'')+'>'+h(label)+'</option>').join('');
+ const sampleLabel=metrics=>{
+  if(field.endsWith('_pct'))return metrics.observedGames[field]+' partido(s) con tiros rexistrados';
+  if(selectedMode==='per40'&&field!=='minutes'){
+   const n=metrics.per40Games[field];
+   return n? n+' partido(s) · '+pts(metrics.observedMinutes[field])+' min':'Sen minutos rexistrados';
+  }
+  return metrics.observedGames[field]+' partido(s) con rexistro';
+ };
+ const html=sorted.length?'<div class="analytics-ranking">'+sorted.map((r,i)=>{
+  const value=playerMetricValue(r.metrics,field,selectedMode);
+  return '<div class="analytics-player"><span class="analytics-place">'+(i+1)+'</span>'+person(r.player)+
+  '<div class="analytics-right"><strong>'+(value==null?'—':pts(value)+(field.endsWith('_pct')?' %':''))+
+  '</strong><small>'+h(sampleLabel(r.metrics))+'</small></div>'+
+  '<button type="button" class="btn small secondary" data-player="'+h(r.player.id)+'">Perfil</button></div>';
+ }).join('')+'</div>':
   '<div class="insight-empty">Aínda non hai estatísticas Fantasy publicadas. Este panel actualizarase coa primeira xornada.</div>';
- return '<section class="panel analytics-page"><div class="row"><div><h2>Estatísticas avanzadas</h2><p class="mini muted">Clasificación por medias e só por partidos disputados.</p></div>'+
- '<div class="field"><label for="analytics-sort">Ordenar por</label><select id="analytics-sort">'+options+'</select></div></div>'+html+'</section>';
+ const explain=selectedMode==='total'
+  ?'Total acumulado dos partidos disputados con datos publicados. As porcentaxes calcúlanse cos tiros anotados e intentados, non se suman.'
+  :selectedMode==='per40'
+   ?'Por 40 = estatística rexistrada × 40 ÷ minutos deses mesmos partidos. Os datos parciais non se tratan como ceros; as porcentaxes mantéñense e os minutos son a media real. O Fantasy inclúe os bonus de votos.'
+   :'Media por partido disputado, non por convocatoria. As estatísticas non rexistradas non se contan como ceros.';
+ return '<section class="panel analytics-page"><div class="row analytics-toolbar"><div><h2>Estatísticas avanzadas</h2><p class="mini muted">'+
+  h(explain)+'</p></div>'+
+ '<div class="analytics-controls"><div class="field"><label for="analytics-mode">Ver estatísticas</label><select id="analytics-mode">'+modeOptions+'</select></div>'+
+ '<div class="field"><label for="analytics-sort">Ordenar por</label><select id="analytics-sort">'+metricOptions+'</select></div></div></div>'+
+ html+'</section>';
 }
 export function recordsPanel(data){
  const r=seasonRecords(data);
