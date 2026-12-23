@@ -427,3 +427,21 @@ input:focus,select:focus,textarea:focus{
 .mobile-more-link>span svg{display:block;width:22px;height:22px;margin:auto;}
 @media(min-width:640px) and (max-width:1099px){.sidebar .nav .sym svg{width:21px;height:21px;}}
 @media(max-width:639px){.mobilebar button.active>span svg{width:20px;height:20px;}}
+
+
+/* Published statistics: two independent selectors, usable on phones.
+   Does not affect match scores, the broker, or draft statistics. */
+.analytics-toolbar{align-items:flex-end;gap:14px 22px}
+.analytics-toolbar>div:first-child{flex:1 1 270px;min-width:0}
+.analytics-toolbar>div:first-child .mini{max-width:680px;line-height:1.55}
+.analytics-controls{display:flex;align-items:end;flex:0 1 490px;gap:10px;flex-wrap:wrap;min-width:0}
+.analytics-controls>.field{flex:1 1 190px;min-width:0}
+.analytics-controls select{width:100%;min-height:44px}
+.analytics-player .analytics-right{min-width:78px;text-align:right}
+.analytics-player .analytics-right strong{font-variant-numeric:tabular-nums}
+.analytics-player .analytics-right small{display:block;max-width:190px;line-height:1.35}
+@media(max-width:600px){
+ .analytics-toolbar>div:first-child,.analytics-controls{flex-basis:100%}
+ .analytics-controls>.field{flex:1 1 min(100%,150px)}
+ .analytics-player .analytics-right small{max-width:110px}
+}

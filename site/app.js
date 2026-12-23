@@ -177,7 +177,7 @@ function showPlayer(id){
  '</div></div><button type="button" class="btn outline profile-close" data-action="close-modal" aria-label="Pechar perfil">×</button></div>'+
  '<div class="player-profile-body">'+
   brokerProfileHtml(cost,estimate,pastScores.length)+
-  callupDetail(state.data,current().pending,id)+availabilityWarning([id],state.data.playerMap)+formSection(state.data,id)+playerAdvancedPanel(state.data,id)+priceHistorySection(state.data,id)+'</div></div>';
+  callupDetail(state.data,current().pending,id)+availabilityWarning([id],state.data.playerMap)+formSection(state.data,id)+playerAdvancedPanel(state.data,id,state.page==='analytics'?state.analyticsMode:'per_game')+priceHistorySection(state.data,id)+'</div></div>';
  document.body.append(el);state.modal=el;
 }
 function toggleMobileMore(open){
@@ -414,7 +414,11 @@ root.addEventListener('change',async e=>{
  if(e.target.id==='market-sort'){state.marketSort=e.target.value;const box=document.getElementById('market-table');if(box)box.innerHTML=marketTable();}
  if(e.target.id==='ranking-round'){state.rankRound=e.target.value;present();}
  if(e.target.id==='ranking-mode'){state.rankMode=e.target.value==='broker'?'broker':'points';present();}
-  if(e.target.id==='analytics-sort'){state.analyticsSort=e.target.value;present();}
+  if(e.target.id==='analytics-mode'){
+  state.analyticsMode=['per_game','total','per40'].includes(e.target.value)?e.target.value:'per_game';
+  present();
+ }
+ if(e.target.id==='analytics-sort'){state.analyticsSort=e.target.value;present();}
  if(e.target.id==='admin-photo-player'){state.adminPlayer=e.target.value;present();}
  if(e.target.id==='availability-player'){state.adminAvailabilityPlayer=e.target.value;present();}
  if(e.target.id==='availability-status'){const weeks=document.getElementById('availability-weeks');if(weeks){weeks.disabled=e.target.value!=='injured';if(weeks.disabled)weeks.value='';}}
