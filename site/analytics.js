@@ -15,7 +15,7 @@ const FIELDS=[['fantasy_points','Fantasy'],['pir','Valoración'],['points','Punt
  ...BOX_FIELDS.filter(f=>!['steals','blocks','turnovers'].includes(f.key)).map(f=>[f.key,f.label]),
  ...BOX_PCT.map(f=>[f.key,f.label])];
 export function playerSeasonStats(data,id){
- const games=finalizedPlayerRows(data,id),count=games.length,totals={},averages={},observedGames={};
+ const games=finalizedPlayerRows(data,id),count=games.length,totals={},averages={},per40={},observedGames={},observedMinutes={},per40Games={};
  for(const [key] of FIELDS){
   const pct=BOX_PCT.find(f=>f.key===key);
   if(pct){
@@ -24,7 +24,12 @@ export function playerSeasonStats(data,id){
     const attempted=seen.reduce((n,g)=>n+finite(g[pct.attempted]),0);
     observedGames[key]=seen.length;
     totals[key]=null;
+    // A percentage is always made/attempted across the observed games;
+    // never sum percentages or multiply them by 40.
     averages[key]=attempted>0?round2(100*made/attempted):null;
+    per40[key]=averages[key];
+    observedMinutes[key]=null;
+    per40Games[key]=seen.length;
     continue;
   }
   const always=['fantasy_points','pir','points','minutes','vote_bonus'].includes(key);
@@ -33,14 +38,41 @@ export function playerSeasonStats(data,id){
   observedGames[key]=seen.length;
   totals[key]=seen.length?round2(sum):null;
   averages[key]=seen.length?round2(sum/seen.length):null;
+  // Per-40 totals and time must cover exactly the same observed matches.
+  // Never treat unrecorded REB/AST/boxscore fields as zero, or include their
+  // minutes in the denominator. Without valid minutes we cannot extrapolate.
+  const timed=seen.filter(g=>Number.isFinite(Number(g.minutes))&&Number(g.minutes)>0);
+  const minutes=timed.reduce((n,g)=>n+Number(g.minutes),0);
+  const timedSum=timed.reduce((n,g)=>n+finite(g[key]),0);
+  observedMinutes[key]=minutes>0?round2(minutes):null;
+  per40Games[key]=timed.length;
+  // Minutes / 40 is tautologically 40; expose real minutes per game instead.
+  per40[key]=key==='minutes'?null:minutes>0?round2(timedSum*40/minutes):null;
  }
  const fantasy=games.map(g=>g.fantasy_points),best=count?Math.max(...fantasy):null;
  const recent=count?games.slice(-3):[];
- return {playerId:id,games,played:count,totals,averages,observedGames,best,
+ return {playerId:id,games,played:count,totals,averages,per40,observedGames,observedMinutes,per40Games,best,
   latest:count?games[count-1]:null,
   recentAverage:recent.length?round2(recent.reduce((n,r)=>n+r.fantasy_points,0)/recent.length):null,
   consistency:count>=2?round2(Math.sqrt(games.reduce((s,g)=>s+(g.fantasy_points-averages.fantasy_points)**2,0)/count)):null};
 }
+
+export const ANALYTICS_MODES=Object.freeze({
+ per_game:'Por partido',
+ total:'Total',
+ per40:'Por 40 minutos'
+});
+// The dropdown exposes both additive metrics and true shooting percentages.
+// MIN in the /40 view remains actual mean minutes: scaling minutes to 40
+// would make every player identical and hide their real playing time.
+export function playerMetricValue(stats,key,mode='per_game'){
+ if(!stats)return null;
+ if(BOX_PCT.some(p=>p.key===key))return stats.averages[key]??null;
+ if(mode==='total')return stats.totals[key]??null;
+ if(mode==='per40')return key==='minutes'?stats.averages.minutes??null:stats.per40[key]??null;
+ return stats.averages[key]??null;
+}
+
 export function leaderboardLeaders(data){
  const values=(data.players||[]).map(p=>({player:p,metrics:playerSeasonStats(data,p.id)})).filter(v=>v.metrics.played>0);
  return values.sort((a,b)=>b.metrics.averages.fantasy_points-a.metrics.averages.fantasy_points||a.player.name.localeCompare(b.player.name));
