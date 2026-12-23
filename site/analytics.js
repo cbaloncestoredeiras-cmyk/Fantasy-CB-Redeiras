@@ -16,6 +16,12 @@ const FIELDS=[['fantasy_points','Fantasy'],['pir','Valoración'],['points','Punt
  ...BOX_PCT.map(f=>[f.key,f.label])];
 export function playerSeasonStats(data,id){
  const games=finalizedPlayerRows(data,id),count=games.length,totals={},averages={},per40={},observedGames={},observedMinutes={},per40Games={};
+ // A fragmentary video boxscore is legitimate observed data but cannot be
+ // extrapolated to a full 40-minute performance using official full minutes.
+ const partialFixtures=new Set((data.fixtures||[])
+  .filter(f=>/parcia|interrompid|incomplet/i.test(f.supplemental_stats_note||''))
+  .map(f=>f.id));
+ const officialKeys=new Set(['fantasy_points','pir','points','minutes','vote_bonus']);
  for(const [key] of FIELDS){
   const pct=BOX_PCT.find(f=>f.key===key);
   if(pct){
@@ -41,7 +47,8 @@ export function playerSeasonStats(data,id){
   // Per-40 totals and time must cover exactly the same observed matches.
   // Never treat unrecorded REB/AST/boxscore fields as zero, or include their
   // minutes in the denominator. Without valid minutes we cannot extrapolate.
-  const timed=seen.filter(g=>Number.isFinite(Number(g.minutes))&&Number(g.minutes)>0);
+  const timed=seen.filter(g=>Number.isFinite(Number(g.minutes))&&Number(g.minutes)>0
+    &&(officialKeys.has(key)||!partialFixtures.has(g.fixture_id)));
   const minutes=timed.reduce((n,g)=>n+Number(g.minutes),0);
   const timedSum=timed.reduce((n,g)=>n+finite(g[key]),0);
   observedMinutes[key]=minutes>0?round2(minutes):null;
