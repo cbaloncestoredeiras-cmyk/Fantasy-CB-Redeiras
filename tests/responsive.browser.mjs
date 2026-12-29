@@ -33,6 +33,36 @@ const cases=[
 ];
 try{
  browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+ // A failed module must leave a usable exit from the initial splash.
+ {
+  const page=await browser.newPage({viewport:{width:320,height:568},serviceWorkers:'block'});
+  await page.route('**/cdn.jsdelivr.net/**',r=>r.fulfill({contentType:'application/javascript',body:mock}));
+  await page.route('**/app.js',r=>r.abort(),{times:1});
+  await page.goto(url);
+  const retry=page.getByRole('button',{name:'Volver cargar'});
+  await retry.waitFor({timeout:4000});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await retry.click();
+  await page.locator('.topbar').waitFor({timeout:9000});
+  assert.equal(await retry.count(),0);
+  await page.close();
+ }
+ // A slow session can still finish normally without an automatic reload.
+ {
+  const page=await browser.newPage({viewport:{width:375,height:812},serviceWorkers:'block'});
+  await page.clock.install();
+  await page.route('**/cdn.jsdelivr.net/**',r=>r.fulfill({contentType:'application/javascript',
+   body:'window.supabase={createClient:()=>({auth:{getSession:()=>new Promise(resolve=>window.finishSession=resolve),onAuthStateChange:()=>{}}})}'}));
+  await page.goto(url);
+  const retry=page.getByRole('button',{name:'Volver cargar'});
+  assert.equal(await retry.isVisible(),false);
+  await page.clock.fastForward(16000);
+  assert.ok(await retry.isVisible());
+  await page.evaluate(()=>window.finishSession({data:{session:null}}));
+  await page.locator('#auth-password').waitFor({timeout:9000});
+  assert.equal(await retry.count(),0);
+  await page.close();
+ }
  for(const size of cases){
   const page=await browser.newPage({viewport:{width:size.width,height:size.height},deviceScaleFactor:1});
   await page.route('**/cdn.jsdelivr.net/**',r=>r.fulfill({status:200,contentType:'application/javascript',body:mock}));
